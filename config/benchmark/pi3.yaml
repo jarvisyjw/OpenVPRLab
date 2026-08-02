@@ -1,0 +1,10 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones
+  class: Pi3Encoder
+  params:
+    repo_path: null
+    model_id: yyfz233/Pi3
+    checkpoint_path: null
+    num_unfrozen_blocks: 0

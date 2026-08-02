@@ -1,0 +1,12 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones
+  class: DinoV3
+  params:
+    # Architecture-matched control for the VGGT-Omega visual encoder.
+    backbone_name: dinov3_vitl16
+    num_unfrozen_blocks: 0
+    # Set source: local and repository: /path/to/dinov3 for offline use.
+    repository: facebookresearch/dinov3
+    source: github

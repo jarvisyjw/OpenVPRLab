@@ -10,6 +10,7 @@ from lightning.pytorch.callbacks import Callback
 from lightning.pytorch.callbacks import RichProgressBar
 from lightning.pytorch.callbacks.progress.rich_progress import RichProgressBarTheme
 from lightning.pytorch.callbacks import RichModelSummary
+from lightning.pytorch.utilities.rank_zero import rank_zero_only
 
 from rich.theme import Theme
 from typing import List, Dict, Tuple
@@ -93,6 +94,7 @@ class DatamoduleSummary(Callback):
         else:
             self.console = Console(theme=Theme(THEMES["default"]))
 
+    @rank_zero_only
     def on_fit_start(self, trainer, pl_module):
         if pl_module.verbose:
             self.display_data_stats(trainer.datamodule)

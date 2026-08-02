@@ -6,6 +6,12 @@
 
 Visual Place Recognition (VPR) is a crucial task in robotics and computer vision, enabling systems to recognize and identify locations based on visual input. OpenVPRLab provides the tools and infrastructure to push the boundaries of VPR research and application.
 
+> This branch also provides a controlled 3D-aware pretraining benchmark with
+> DINOv2, DINOv3, Pi3, VGGT, VGGT-Omega, Depth Anything 3, and MASt3R
+> encoders; SALAD/BoQ/GeM probes; DDP-safe training and retrieval; full-state
+> resume; weights-only loading; testing; descriptor export; and arbitrary-image
+> inference. See [BENCHMARK.md](BENCHMARK.md).
+
 ## Use Cases
 
 * **Research and Development:** Develop and test new Visual Place Recognition techniques with ease.
