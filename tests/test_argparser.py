@@ -19,6 +19,14 @@ def test_benchmark_config_inheritance_and_probe_override():
     assert config["aggregator"]["params"]["in_channels"] is None
     assert config["runtime"]["devices"] == [0, 1]
     assert config["trainer"]["cross_device_batch"] is True
+    assert config["trainer"]["lr"] == 6e-5
+    assert config["trainer"]["wd"] == 9.5e-9
+    assert config["trainer"]["lr_sched"] == "linear"
+    assert config["trainer"]["lr_sched_args"] == {
+        "start_factor": 1.0,
+        "end_factor": 0.2,
+        "total_iters": 4000,
+    }
 
 
 def test_cli_lifecycle_overrides():

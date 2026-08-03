@@ -24,12 +24,15 @@ class VPRFramework(L.LightningModule):
         backbone,
         aggregator,
         loss_function,
-        lr=1e-4,
+        lr=6e-5,
         backbone_lr=None,
         aggregator_lr=None,
         optimizer="adamw",
-        weight_decay=1e-3,
-        warmup_steps=1500,
+        weight_decay=9.5e-9,
+        momentum=0.9,
+        warmup_steps=0,
+        lr_sched="linear",
+        lr_sched_args=None,
         milestones=(5, 10, 15),
         lr_mult=0.25,
         k_values=(1, 5, 10, 15),
@@ -48,7 +51,10 @@ class VPRFramework(L.LightningModule):
         self.aggregator_lr = lr if aggregator_lr is None else aggregator_lr
         self.optimizer_name = optimizer
         self.weight_decay = weight_decay
+        self.momentum = momentum
         self.warmup_steps = warmup_steps
+        self.lr_sched_name = str(lr_sched).lower()
+        self.lr_sched_args = dict(lr_sched_args or {})
         self.milestones = list(milestones)
         self.lr_mult = lr_mult
         self.k_values = list(k_values)
@@ -60,6 +66,12 @@ class VPRFramework(L.LightningModule):
         self.verbose = verbose
         self.config_dict = config_dict or {}
         self._stage_outputs: dict[str, dict[int, list[tuple[torch.Tensor, torch.Tensor]]]] = {}
+
+        if self.lr_sched_name == "linear" and self.warmup_steps:
+            raise ValueError(
+                "warmup_steps must be 0 when lr_sched='linear'; configure a single "
+                "step-based schedule instead of combining two LR controllers"
+            )
 
         # Classes are reconstructed by run.py before checkpoint state is loaded.
         self.save_hyperparameters(
@@ -121,22 +133,43 @@ class VPRFramework(L.LightningModule):
             raise ValueError("The backbone and aggregator contain no trainable parameters")
 
         if self.optimizer_name.lower() == "sgd":
-            optimizer = torch.optim.SGD(param_groups, momentum=0.9)
+            optimizer = torch.optim.SGD(param_groups, momentum=self.momentum)
         elif self.optimizer_name.lower() == "adamw":
             optimizer = torch.optim.AdamW(param_groups)
         else:
             raise ValueError(f"Optimizer {self.optimizer_name} is not supported")
 
-        scheduler = torch.optim.lr_scheduler.MultiStepLR(
-            optimizer,
-            milestones=self.milestones,
-            gamma=self.lr_mult,
-        )
+        if self.lr_sched_name == "linear":
+            scheduler_args = {
+                "start_factor": 1.0,
+                "end_factor": 0.2,
+                "total_iters": 4000,
+            }
+            scheduler_args.update(self.lr_sched_args)
+            scheduler = torch.optim.lr_scheduler.LinearLR(
+                optimizer,
+                **scheduler_args,
+            )
+            interval = "step"
+        elif self.lr_sched_name in {"multistep", "multi_step"}:
+            scheduler = torch.optim.lr_scheduler.MultiStepLR(
+                optimizer,
+                milestones=self.milestones,
+                gamma=self.lr_mult,
+            )
+            interval = "epoch"
+        elif self.lr_sched_name in {"none", "null"}:
+            return optimizer
+        else:
+            raise ValueError(
+                f"LR scheduler {self.lr_sched_name!r} is not supported; "
+                "choose linear, multistep, or none"
+            )
         return {
             "optimizer": optimizer,
             "lr_scheduler": {
                 "scheduler": scheduler,
-                "interval": "epoch",
+                "interval": interval,
                 "frequency": 1,
             },
         }

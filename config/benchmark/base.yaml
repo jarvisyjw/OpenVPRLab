@@ -37,12 +37,21 @@ loss_function:
 
 trainer:
   optimizer: adamw
-  lr: 0.0001
-  backbone_lr: 0.00001
-  aggregator_lr: 0.0001
-  wd: 0.001
-  warmup: 1500
+  lr: 0.00006
+  backbone_lr: null
+  aggregator_lr: null
+  wd: 9.5e-9
+  # Used by SGD only; retained here so optimizer settings are explicit.
+  momentum: 0.9
+  # LinearLR starts at the full LR and reaches 20% after 4,000 optimizer steps.
+  warmup: 0
+  lr_sched: linear
+  lr_sched_args:
+    start_factor: 1.0
+    end_factor: 0.2
+    total_iters: 4000
   max_epochs: 40
+  # Used only when lr_sched is changed to multistep.
   milestones: [10, 20, 30]
   lr_mult: 0.1
   # Mine negatives across all DDP ranks.

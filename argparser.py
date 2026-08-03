@@ -42,11 +42,18 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "trainer": {
         "optimizer": "adamw",
-        "lr": 2e-4,
+        "lr": 6e-5,
         "backbone_lr": None,
         "aggregator_lr": None,
-        "wd": 1e-3,
+        "wd": 9.5e-9,
+        "momentum": 0.9,
         "warmup": 0,
+        "lr_sched": "linear",
+        "lr_sched_args": {
+            "start_factor": 1.0,
+            "end_factor": 0.2,
+            "total_iters": 4000,
+        },
         "milestones": [10, 20, 30],
         "lr_mult": 0.1,
         "max_epochs": 40,
@@ -197,7 +204,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--backbone_lr", type=float)
     parser.add_argument("--aggregator_lr", type=float)
     parser.add_argument("--wd", type=float)
+    parser.add_argument("--momentum", type=float)
     parser.add_argument("--warmup", type=int)
+    parser.add_argument(
+        "--lr_sched",
+        choices=("linear", "multistep", "none"),
+        help="Learning-rate scheduler (overrides trainer.lr_sched)",
+    )
     parser.add_argument("--milestones", nargs="+", type=int)
     parser.add_argument("--lr_mult", type=float)
     parser.add_argument("--max_epochs", type=int)
@@ -268,7 +281,9 @@ def parse_args(argv: list[str] | None = None) -> dict[str, Any]:
         "backbone_lr",
         "aggregator_lr",
         "wd",
+        "momentum",
         "warmup",
+        "lr_sched",
         "milestones",
         "lr_mult",
         "max_epochs",

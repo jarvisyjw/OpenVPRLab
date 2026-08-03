@@ -63,6 +63,7 @@ loss_function:
 #---------------------------------------------------
 trainer:
   optimizer: adamw
+  lr_sched: multistep
   lr: 0.0002      # learning rate
   wd: 0.001       # weight decay
   warmup: 3900    # linear warmup steps

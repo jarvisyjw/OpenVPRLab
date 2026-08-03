@@ -99,6 +99,13 @@ descriptors and labels are gathered with gradients before mining, so every rank
 uses the global DDP batch. Gradients remain valid through the descriptor
 collective.
 
+The default optimizer is AdamW with a base learning rate of `6e-5` and weight
+decay `9.5e-9`. A step-based `LinearLR` starts at the full learning rate and
+decays to 20% (`1.2e-5`) over 4,000 optimizer steps, then remains constant.
+There is no separate warm-up. Set `trainer.lr_sched: multistep` to use the
+legacy epoch-based milestones instead; `warmup` and the linear scheduler cannot
+be enabled together.
+
 Resume the complete Lightning state, including optimizer, scheduler, epoch, and
 step:
 
