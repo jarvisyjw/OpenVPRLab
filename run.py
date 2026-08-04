@@ -198,8 +198,11 @@ def main() -> None:
     config = parse_args()
     validate_lifecycle_config(config)
     seed_everything(config["seed"], workers=True)
+    
     if torch.cuda.is_available():
-        torch.backends.cuda.enable_flash_sdp(True)
+        # for acceleration
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.enable_flash_sdp(True)    
 
     datamodule = build_datamodule(config)
     model = build_model(config)
