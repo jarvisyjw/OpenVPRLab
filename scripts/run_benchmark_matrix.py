@@ -9,7 +9,15 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_ROOT = PROJECT_ROOT / "config" / "benchmark"
-BACKBONES = ("dinov2", "dinov3", "pi3", "vggt", "vggt_omega", "da3", "mast3r")
+BACKBONES = (
+    "dinov2_vitb",
+    "dinov3",
+    "pi3",
+    "vggt",
+    "vggt_omega",
+    "da3",
+    "mast3r",
+)
 PROBES = ("salad", "boq", "gem")
 
 

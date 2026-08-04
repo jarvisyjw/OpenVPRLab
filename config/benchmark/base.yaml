@@ -1,4 +1,4 @@
-# Controlled frozen-backbone benchmark. All encoder adapters receive raw RGB
+# Controlled backbone benchmark. All encoder adapters receive raw RGB
 # [0, 1] tensors and apply their native normalization internally.
 mode: train
 seed: 42
@@ -43,7 +43,7 @@ trainer:
   wd: 9.5e-9
   # Used by SGD only; retained here so optimizer settings are explicit.
   momentum: 0.9
-  # LinearLR starts at the full LR and reaches 20% after 4,000 optimizer steps.
+  # LinearLR starts at the full LR and reaches 20% after 5,590 optimizer steps.
   warmup: 0
   lr_sched: linear
   lr_sched_args:

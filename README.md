@@ -2,25 +2,31 @@
 
 This extension operationalizes the question:
 
-> Does 3D-aware pretraining improve a frozen visual encoder on 2D visual place
+> Does 3D-aware pretraining improve visual encoder transfer to 2D visual place
 > recognition?
 
 It compares encoder representations under the same VPR data, augmentation,
 metric-learning loss, image resolution, and probe configuration. The supplied
-configs freeze every encoder and train only SALAD by default. `--probe boq` and
-`--probe gem` replace the complete probe config with controlled presets.
+configs train SALAD by default. The current DINOv2-B baseline fine-tunes its
+last four transformer blocks, while the 3D-aware encoder configs remain frozen.
+`--probe boq` and `--probe gem` replace the complete probe config with
+controlled presets.
 
 ## Implemented encoders
 
 | Config | Extracted representation | Matched control | Patch / channels |
 |---|---|---|---|
-| `dinov2.yaml` | DINOv2 ViT-L/14-reg | Pi3, VGGT | 14 / 1024 |
+| `dinov2_vitb.yaml` | DINOv2 ViT-B/14 | standalone 2D baseline | 14 / 768 |
 | `dinov3.yaml` | DINOv3 ViT-L/16 | VGGT-Omega | 16 / 1024 |
 | `pi3.yaml` | `Pi3.encoder` | DINOv2-L/14-reg | 14 / 1024 |
 | `vggt.yaml` | `VGGT.aggregator.patch_embed` | DINOv2-L/14 | 14 / 1024 |
 | `vggt_omega.yaml` | `VGGTOmega.aggregator.patch_embed` | DINOv3-L/16 | 16 / 1024 |
 | `da3.yaml` | `DepthAnything3.model.backbone.pretrained` | DINOv2-L/14 | 14 / 2048 |
 | `mast3r.yaml` | MASt3R CroCo ViT encoder | size-matched, not architecture-identical | 16 / 1024 |
+
+The current DINOv2-B configuration is smaller than the DINOv2-L encoders used
+by Pi3 and VGGT, so it is a cross-architecture baseline rather than their
+architecture-matched control.
 
 Every adapter returns a `BackboneOutput` containing `[B,C,H,W]` local features
 and an optional `[B,C]` global token. Inputs are raw RGB tensors in `[0,1]`;
@@ -37,9 +43,10 @@ conda env create -f environment.yml
 conda activate openvpr
 ```
 
-DINOv2 and DINOv3 load through their official Torch Hub repositories. For the
-3D models, clone the official project and either install it or set
-`backbone.params.repo_path` to the checkout:
+DINOv2 and DINOv3 adapters support official Torch Hub repositories and local
+checkouts. The current `dinov2_vitb.yaml` uses `external/dinov2` and a local
+`weights_path`. For the 3D models, clone the official project and either install
+it or set `backbone.params.repo_path` to the checkout:
 
 ```bash
 git clone --recursive https://github.com/yyfz/Pi3.git external/Pi3
@@ -88,17 +95,17 @@ Run a sequential matrix (use a scheduler around this script for parallel jobs):
 
 ```bash
 python scripts/run_benchmark_matrix.py \
-  --backbones dinov2 pi3 vggt \
+  --backbones dinov2_vitb pi3 vggt \
   --probes salad boq gem \
   --seeds 41 42 43 \
   --devices 0,1
 ```
 
-<<<<<<< HEAD
-The hyperparameters used to train the network will be saved into the `logs` folder for every training experiment under the name `hparams.yaml` (example: `logs/resnet50/MixVPR/20260804_103045/hparams.yaml`). Run directories use the start time in `YYYYMMDD_HHMMSS` format. This helps you track, remember, and reproduce your experiments effectively.
-=======
 Add `--dry-run` to inspect commands before launching expensive experiments.
->>>>>>> 5192713 (fix warnings)
+
+The hyperparameters for each experiment are saved as `hparams.yaml`, for
+example `logs/dinov2_vitb14/SALAD/20260804_103045/hparams.yaml`. Run directories
+use the start time in `YYYYMMDD_HHMMSS` format.
 
 `datamodule.batch_size` is per process. With `cross_device_batch: true`,
 descriptors and labels are gathered with gradients before mining, so every rank
@@ -107,7 +114,7 @@ collective.
 
 The default optimizer is AdamW with a base learning rate of `6e-5` and weight
 decay `9.5e-9`. A step-based `LinearLR` starts at the full learning rate and
-decays to 20% (`1.2e-5`) over 4,000 optimizer steps, then remains constant.
+decays to 20% (`1.2e-5`) over 5,590 optimizer steps, then remains constant.
 There is no separate warm-up. Set `trainer.lr_sched: multistep` to use the
 legacy epoch-based milestones instead; `warmup` and the linear scheduler cannot
 be enabled together.
@@ -118,7 +125,7 @@ step:
 ```bash
 python run.py \
   --config config/benchmark/pi3.yaml \
-  --resume logs/pi3_dinov2_vitl14_reg/SALAD/version_0/checkpoints/last.ckpt \
+  --resume logs/pi3_dinov2_vitl14_reg/SALAD/20260804_103045/checkpoints/last.ckpt \
   --devices 0,1
 ```
 
@@ -162,11 +169,10 @@ for example `pi3_salad_msls-val.npz`. Each archive contains:
 - `dataset_name`
 - `num_references` and `num_queries` for retrieval datasets
 
-<<<<<<< HEAD
-Model weights will be saved in `logs/resnet18/ConvAP/YYYYMMDD_HHMMSS`, where the final directory represents the run start time. ALL hyperparameters used for the experiment will be saved in `logs/resnet18/ConvAP/YYYYMMDD_HHMMSS/hparams.yaml`.
-=======
+Model weights are saved under the corresponding timestamped run directory, for
+example `logs/dinov2_vitb14/SALAD/YYYYMMDD_HHMMSS/checkpoints`.
+
 ## Arbitrary-image inference
->>>>>>> 5192713 (fix warnings)
 
 `--input` accepts one image, a directory, or a text manifest with one image
 path per line. Relative manifest entries are resolved relative to the manifest.
@@ -215,6 +221,7 @@ For a defensible paper result:
    secondary evidence. “3D-aware” is entangled with data scale, objective,
    model implementation, and sometimes architecture.
 
-The main claim should therefore come from within-family pairs (for example
-DINOv2-L versus Pi3/VGGT and DINOv3-L versus VGGT-Omega), while the full encoder
-set is useful as a broader transfer study.
+The strongest main claim should eventually come from within-family pairs, such
+as DINOv2-L versus Pi3/VGGT and DINOv3-L versus VGGT-Omega. The current
+DINOv2-B configuration is a smaller cross-architecture baseline and should be
+reported as such.

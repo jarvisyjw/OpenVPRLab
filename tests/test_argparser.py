@@ -7,7 +7,7 @@ def test_benchmark_config_inheritance_and_probe_override():
     config = parse_args(
         [
             "--config",
-            str(Path("config/benchmark/dinov2.yaml")),
+            str(Path("config/benchmark/dinov2_vitb.yaml")),
             "--probe",
             "boq",
             "--devices",
@@ -25,7 +25,7 @@ def test_benchmark_config_inheritance_and_probe_override():
     assert config["trainer"]["lr_sched_args"] == {
         "start_factor": 1.0,
         "end_factor": 0.2,
-        "total_iters": 4000,
+        "total_iters": 5590,
     }
 
 
