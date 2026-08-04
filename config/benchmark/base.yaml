@@ -12,7 +12,7 @@ datamodule:
     - msls-val
     - pitts30k-val
   # 224 is divisible by both patch-14 and patch-16, keeping resolution fixed.
-  train_image_size: [280, 280]
+  train_image_size: [224, 224]
   val_image_size: [322, 322]
   batch_size: 60
   img_per_place: 4
@@ -37,7 +37,6 @@ loss_function:
 
 trainer:
   optimizer: adamw
-<<<<<<< HEAD
   lr: 0.00006
   backbone_lr: null
   aggregator_lr: null
@@ -50,19 +49,10 @@ trainer:
   lr_sched_args:
     start_factor: 1.0
     end_factor: 0.2
-    total_iters: 4000
-  max_epochs: 40
-  # Used only when lr_sched is changed to multistep.
-  milestones: [10, 20, 30]
-=======
-  lr: 0.0001
-  backbone_lr: 0.00001
-  aggregator_lr: 0.0001
-  wd: 0.001
-  warmup: 1500
+    total_iters: 5590
   max_epochs: 10
+  # Used only when lr_sched is changed to multistep.
   milestones: [4, 6, 8]
->>>>>>> ec18bad (update config and dinov2 and dinov3 local repo)
   lr_mult: 0.1
   # Mine negatives across all DDP ranks.
   cross_device_batch: true

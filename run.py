@@ -16,9 +16,15 @@ from argparser import parse_args
 from src.core.vpr_datamodule import VPRDataModule
 from src.core.vpr_framework import VPRFramework
 from src.models.backbones.common import unwrap_state_dict
-
+import warnings
+warnings.filterwarnings(
+    "ignore",
+    message=r"Precision bf16-mixed is not supported by the model summary.*",
+    category=UserWarning,
+)
 
 install()
+
 
 
 def get_run_timestamp() -> str:

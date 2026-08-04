@@ -338,6 +338,16 @@ class VPRFramework(L.LightningModule):
 
             recalls = broadcast_metrics(rank_zero_metrics, self.k_values, self.device)
             metric_prefix = "val" if stage == "validation" else "test"
+            # self.log_dict(
+            #     {
+            #         f"{metric_prefix}/{dataset_name}/R{k}": value
+            #         for k, value in recalls.items()
+            #     },
+            #     prog_bar=False,
+            #     logger=True,
+            #     sync_dist=False,
+            # )
+            # modify for distributed training
             self.log_dict(
                 {
                     f"{metric_prefix}/{dataset_name}/R{k}": value
@@ -345,7 +355,9 @@ class VPRFramework(L.LightningModule):
                 },
                 prog_bar=False,
                 logger=True,
-                sync_dist=False,
+                on_step=False,
+                on_epoch=True,
+                sync_dist=True,
             )
             recalls_for_display.append(recalls)
 

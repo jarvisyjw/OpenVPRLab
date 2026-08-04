@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import warnings
 import torch
 
 from .common import DinoLikeBackbone, load_module_checkpoint
-
 
 class DinoV2(DinoLikeBackbone):
     AVAILABLE_MODELS = [
@@ -36,12 +36,26 @@ class DinoV2(DinoLikeBackbone):
                 f"Backbone {backbone_name} is not recognized. "
                 f"Supported backbones: {self.AVAILABLE_MODELS}"
             )
-        encoder = torch.hub.load(
-            repository,
-            backbone_name,
-            source=source,
-            pretrained=pretrained and weights_path is None,
-        )
+            
+        with warnings.catch_warnings():
+        # deal with warnings
+            warnings.filterwarnings(
+                "ignore",
+                message=r"xFormers is not available.*",
+                category=UserWarning,
+            )
+            encoder = torch.hub.load(
+                repository,
+                backbone_name,
+                source=source,
+                pretrained=pretrained and weights_path is None,
+            )
+        # encoder = torch.hub.load(
+        #     repository,
+        #     backbone_name,
+        #     source=source,
+        #     pretrained=pretrained and weights_path is None,
+        # )
         if weights_path is not None:
             load_module_checkpoint(
                 encoder,
