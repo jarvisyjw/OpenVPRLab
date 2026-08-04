@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib
+import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,14 @@ from src.models.backbones.common import unwrap_state_dict
 
 
 install()
+
+
+def get_run_timestamp() -> str:
+    """Return one timestamp shared by the parent process and its DDP workers."""
+    return os.environ.setdefault(
+        "OPENVPR_RUN_TIMESTAMP",
+        datetime.now().strftime("%Y%m%d_%H%M%S"),
+    )
 
 
 def get_instance(spec: dict[str, Any]):
@@ -139,6 +149,7 @@ def build_trainer(config: dict[str, Any], model: VPRFramework) -> Trainer:
     logger = TensorBoardLogger(
         save_dir=str(config.get("log_dir", "./logs")),
         name=f"{backbone_name}/{type(model.aggregator).__name__}",
+        version=get_run_timestamp(),
         default_hp_metric=False,
     )
     return Trainer(

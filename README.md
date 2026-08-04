@@ -88,7 +88,7 @@ You can also control hyperparameters directly from the command line. These comma
 python run.py --config ./config/resnet50_mixvpr.yaml --batch_size 40 --lr 0.0001
 ```
 
-The hyperparameters used to train the network will be saved into the `logs` folder for every training experiment under the name `hparam.yaml` (example: `logs/resnet50/MixVPR/version_6/hparams.yaml`). This helps you track, remember, and reproduce your experiments effectively.
+The hyperparameters used to train the network will be saved into the `logs` folder for every training experiment under the name `hparams.yaml` (example: `logs/resnet50/MixVPR/20260804_103045/hparams.yaml`). Run directories use the start time in `YYYYMMDD_HHMMSS` format. This helps you track, remember, and reproduce your experiments effectively.
 
 ### 4. Monitor Training with Tensorboard:
 
@@ -205,7 +205,7 @@ For more detailed configurations, refer to `config/sample_model_config.yaml`.
 
 #### 6. Monitor Your Experiment
 
-Model weights will be saved in `logs/resnet18/ConvAP/version_X`, where X represents the version. ALL hyperparameters used for the experiment will be saved in `logs/resnet18/ConvAP/version_X/hparams.yaml`.
+Model weights will be saved in `logs/resnet18/ConvAP/YYYYMMDD_HHMMSS`, where the final directory represents the run start time. ALL hyperparameters used for the experiment will be saved in `logs/resnet18/ConvAP/YYYYMMDD_HHMMSS/hparams.yaml`.
 
 Tensorboard loggings will also be saved into the directory. Run the following command to start visualizing experiments:
 

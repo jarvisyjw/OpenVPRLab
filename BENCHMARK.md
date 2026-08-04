@@ -114,7 +114,7 @@ step:
 ```bash
 python run.py \
   --config config/benchmark/pi3.yaml \
-  --resume logs/pi3_dinov2_vitl14_reg/SALAD/version_0/checkpoints/last.ckpt \
+  --resume logs/pi3_dinov2_vitl14_reg/SALAD/20260804_103045/checkpoints/last.ckpt \
   --devices 0,1
 ```
 
