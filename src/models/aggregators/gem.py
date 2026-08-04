@@ -25,12 +25,20 @@ class GeMPool(nn.Module):
     """Implementation of GeM as in https://github.com/filipradenovic/cnnimageretrieval-pytorch
     we add flatten and norm so that we can use it as one aggregation layer.
     """
-    def __init__(self, p=3, eps=1e-6):
+    def __init__(self, p=3, eps=1e-6, in_channels=None, out_dim=None):
         super().__init__()
         self.p = nn.Parameter(torch.ones(1)*p)
         self.eps = eps
+        if out_dim is not None and in_channels is None:
+            raise ValueError("in_channels is required when out_dim is set")
+        self.projection = (
+            nn.Linear(in_channels, out_dim)
+            if out_dim is not None
+            else nn.Identity()
+        )
 
     def forward(self, x):
         x = F.avg_pool2d(x.clamp(min=self.eps).pow(self.p), (x.size(-2), x.size(-1))).pow(1./self.p)
         x = x.flatten(1)
+        x = self.projection(x)
         return F.normalize(x, p=2, dim=1)

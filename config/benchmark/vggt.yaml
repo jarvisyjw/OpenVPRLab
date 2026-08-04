@@ -1,0 +1,10 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones
+  class: VGGTEncoder
+  params:
+    repo_path: null
+    model_id: facebook/VGGT-1B
+    checkpoint_path: null
+    num_unfrozen_blocks: 0

@@ -1,0 +1,85 @@
+# Controlled backbone benchmark. All encoder adapters receive raw RGB
+# [0, 1] tensors and apply their native normalization internally.
+mode: train
+seed: 42
+compile: false
+silent: false
+
+datamodule:
+  train_set_name: gsv-cities-light
+  cities: all
+  val_set_names:
+    - msls-val
+    - pitts30k-val
+  # 224 is divisible by both patch-14 and patch-16, keeping resolution fixed.
+  train_image_size: [224, 224]
+  val_image_size: [322, 322]
+  batch_size: 60
+  img_per_place: 4
+  num_workers: 8
+
+aggregator:
+  module: src.models.aggregators
+  class: SALAD
+  params:
+    num_channels: null
+    num_clusters: 64
+    cluster_dim: 128
+    token_dim: 256
+    dropout: 0.0
+
+loss_function:
+  module: src.losses
+  class: VPRLossFunction
+  params:
+    loss_fn_name: MultiSimilarityLoss
+    miner_name: MultiSimilarityMiner
+
+trainer:
+  optimizer: adamw
+  lr: 0.00006
+  backbone_lr: null
+  aggregator_lr: null
+  wd: 9.5e-9
+  # Used by SGD only; retained here so optimizer settings are explicit.
+  momentum: 0.9
+  # LinearLR starts at the full LR and reaches 20% after 5,590 optimizer steps.
+  warmup: 0
+  lr_sched: linear
+  lr_sched_args:
+    start_factor: 1.0
+    end_factor: 0.2
+    total_iters: 5590
+  max_epochs: 10
+  # Used only when lr_sched is changed to multistep.
+  milestones: [4, 6, 8]
+  lr_mult: 0.1
+  # Mine negatives across all DDP ranks.
+  cross_device_batch: true
+  # Not every 3D encoder has a CLS token; mean pooling avoids that confound.
+  global_token_source: mean
+
+runtime:
+  accelerator: auto
+  devices: auto
+  strategy: auto
+  precision: bf16-mixed
+  num_nodes: 1
+  deterministic: false
+
+checkpoint:
+  resume: null
+  weights: null
+  strict: true
+  monitor: val/msls-val/R1
+  save_top_k: 3
+  save_last: true
+
+evaluation:
+  k_values: [1, 5, 10, 15]
+  descriptor_output: null
+
+inference:
+  input: null
+  output: descriptors.npz
+  recursive: true

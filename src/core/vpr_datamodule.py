@@ -9,7 +9,6 @@
 import torch
 import lightning as L
 from torch.utils.data.dataloader import DataLoader
-from torchvision import transforms as T
 from torchvision.transforms import v2  as T2
 
 from src.dataloaders.train.gsv_cities import GSVCitiesDataset
@@ -17,6 +16,7 @@ from src.dataloaders.train.gsv_cities import GSVCitiesDataset
 from src.utils import config_manager
 from src.dataloaders.valid.mapillary_sls import MapillarySLSDataset
 from src.dataloaders.valid.pittsburgh import PittsburghDataset
+from src.dataloaders.inference import ImagePathDataset
 
 class VPRDataModule(L.LightningDataModule):
     """
@@ -53,6 +53,8 @@ class VPRDataModule(L.LightningDataModule):
         num_workers=4,
         batch_sampler=None,
         mean_std={"mean":[0.485, 0.456, 0.406], "std":[0.229, 0.224, 0.225]},
+        inference_input=None,
+        inference_recursive=True,
     ):
         super().__init__()
         self.train_set_name = train_set_name
@@ -67,21 +69,12 @@ class VPRDataModule(L.LightningDataModule):
         self.mean_std = mean_std
         self.random_sample_from_each_place = random_sample_from_each_place
         self.val_set_names = val_set_names
+        self.inference_input = inference_input
+        self.inference_recursive = inference_recursive
 
-        # check that the training dataset exists
-        # its path is defined in the config/data/config.yaml file
-        # let's call the config_manager to check this
-        self.train_set_path = config_manager.get_dataset_path(dataset_name=self.train_set_name, 
-                                                              dataset_type="train")
-        
-        # check that the validation datasets exist
-        # theirs paths are defined in the config/data/config.yaml file
-        # let's call the config_manager to check this
-        self.val_set_paths = {} 
-        for ds_name in self.val_set_names:
-            ds_path = config_manager.get_dataset_path(dataset_name=ds_name, dataset_type="val")
-            # store the paths for later use
-            self.val_set_paths[ds_name] = ds_path
+        # Paths are resolved lazily so inference does not require training data.
+        self.train_set_path = None
+        self.val_set_paths = {}
         
         # Define the train transformations
         self.train_transform = T2.Compose([
@@ -89,7 +82,6 @@ class VPRDataModule(L.LightningDataModule):
             T2.Resize(size=self.train_image_size, interpolation=T2.InterpolationMode.BICUBIC, antialias=True),
             T2.RandAugment(num_ops=3, magnitude=15, interpolation=T2.InterpolationMode.BILINEAR),
             T2.ToDtype(torch.float32, scale=True),
-            T2.Normalize(mean=self.mean_std["mean"], std=self.mean_std["std"]),
         ])
 
         # Define the validation transformations
@@ -97,20 +89,26 @@ class VPRDataModule(L.LightningDataModule):
             T2.ToImage(),
             T2.Resize(size=self.val_image_size, interpolation=T2.InterpolationMode.BICUBIC, antialias=True),
             T2.ToDtype(torch.float32, scale=True),
-            T2.Normalize(mean=self.mean_std["mean"], std=self.mean_std["std"]),
         ])
 
         self.train_dataset = None
         self.val_datasets = None
+        self.predict_dataset = None
         
     def setup(self, stage=None):
-        if stage == "fit":
+        if stage in (None, "fit"):
             self.train_dataset = self._get_train_dataset()
             self.val_datasets = [self._get_val_dataset(ds_name) for ds_name in self.val_set_names]
-        if stage == "test":
+        if stage in ("validate", "test"):
             self.val_datasets = [self._get_val_dataset(ds_name) for ds_name in self.val_set_names]
         if stage == "predict":
-            self.val_datasets = [self._get_val_dataset(ds_name) for ds_name in self.val_set_names]
+            if self.inference_input is None:
+                raise ValueError("inference_input is required for predict mode")
+            self.predict_dataset = ImagePathDataset(
+                self.inference_input,
+                input_transform=self.val_transform,
+                recursive=self.inference_recursive,
+            )
                
     def train_dataloader(self):
         # the reason we are using `_get_train_dataset` here is because
@@ -148,8 +146,28 @@ class VPRDataModule(L.LightningDataModule):
                 )
             val_dataloaders.append(dl)
         return val_dataloaders
+
+    def test_dataloader(self):
+        return self.val_dataloader()
+
+    def predict_dataloader(self):
+        if self.predict_dataset is None:
+            raise RuntimeError("Call setup('predict') before predict_dataloader()")
+        return DataLoader(
+            dataset=self.predict_dataset,
+            batch_size=self.batch_size,
+            num_workers=self.num_workers,
+            drop_last=False,
+            pin_memory=True,
+            shuffle=False,
+        )
     
     def _get_train_dataset(self):
+        if self.train_set_path is None:
+            self.train_set_path = config_manager.get_dataset_path(
+                dataset_name=self.train_set_name,
+                dataset_type="train",
+            )
         hard_mining = False
         if self.batch_sampler is not None:
             hard_mining = True
@@ -164,6 +182,11 @@ class VPRDataModule(L.LightningDataModule):
         )
     
     def _get_val_dataset(self, ds_name):  
+        if ds_name not in self.val_set_paths:
+            self.val_set_paths[ds_name] = config_manager.get_dataset_path(
+                dataset_name=ds_name,
+                dataset_type="val",
+            )
         if "msls" in ds_name.lower():
             return MapillarySLSDataset(
                     dataset_path=self.val_set_paths[ds_name],

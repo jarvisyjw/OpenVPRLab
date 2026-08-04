@@ -1,197 +1,228 @@
-# ----------------------------------------------------------------------------
-# Copyright (c) 2024 Amar Ali-bey
-#
-# OpenVPRLab: https://github.com/amaralibey/OpenVPRLab
-#
-# Licensed under the MIT License. See LICENSE file in the project root.
-# ----------------------------------------------------------------------------
+from __future__ import annotations
+
+import importlib
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 import torch
-import yaml
-import importlib
 from lightning.pytorch import Trainer, seed_everything
-from lightning.pytorch.callbacks import RichProgressBar, ModelCheckpoint
-from lightning.pytorch.callbacks.progress.rich_progress import RichProgressBarTheme
+from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers import TensorBoardLogger
+from rich.traceback import install
+
+from argparser import parse_args
 from src.core.vpr_datamodule import VPRDataModule
 from src.core.vpr_framework import VPRFramework
-from src.losses.vpr_losses import VPRLossFunction
+from src.models.backbones.common import unwrap_state_dict
+import warnings
+warnings.filterwarnings(
+    "ignore",
+    message=r"Precision bf16-mixed is not supported by the model summary.*",
+    category=UserWarning,
+)
 
-from rich.traceback import install
-install() # this is for better traceback formatting
-
-# we mostly use mean and std of ImageNet dataset for normalization
-# you can define your own mean and std values and use them
-IMAGENET_MEAN_STD = {"mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]}
-
-# list of all cities to be used in "gsv-cities"
-# if you want to use a subset cities, you edit the list
-# and pass it to the VPRDataModule
-ALL_CITIES = [
-    'Bangkok', 
-    'BuenosAires', 
-    'LosAngeles', 
-    'MexicoCity',
-    'OSL', 
-    'Rome', 
-    'Barcelona', 
-    'Chicago', 
-    'Madrid', 
-    'Miami',
-    'Phoenix', 
-    'TRT', 
-    'Boston', 
-    'Lisbon', 
-    'Medellin', 
-    'Minneapolis', 
-    'PRG', 
-    'WashingtonDC', 
-    'Brussels',
-    'London', 
-    'Melbourne', 
-    'Osaka', 
-    'PRS',
-]
+install()
 
 
-def load_config(config_path='model_config.yaml'):
-    with open(config_path, 'r') as file:
-        return yaml.safe_load(file)
 
-def get_instance(module_name, class_name, params):
-    module = importlib.import_module(module_name)
-    class_ = getattr(module, class_name)
-    return class_(**params)
-
-
-# This is called when the train mode is selected
-def train(config):
-    seed_everything(config["seed"], workers=True)
-    torch.backends.cuda.sdp_kernel(enable_flash=True, enable_mem_efficient=True)
-    torch.backends.cuda.enable_flash_sdp(True)
-
-    # let's create the VPR DataModule
-    datamodule = VPRDataModule(
-        train_set_name=config['datamodule']['train_set_name'],
-        cities=config['datamodule']['cities'], # if None or "all" then we use all cities
-        train_image_size=config['datamodule']['train_image_size'],
-        batch_size=config['datamodule']['batch_size'],
-        img_per_place=config['datamodule']['img_per_place'],
-        random_sample_from_each_place=True,
-        shuffle_all=False,
-        num_workers=config['datamodule']['num_workers'],
-        batch_sampler=None,
-        mean_std=IMAGENET_MEAN_STD,
-        val_set_names=config['datamodule']['val_set_names'],
-        val_image_size=config['datamodule']['val_image_size'], # if None, the same as train_image_size
+def get_run_timestamp() -> str:
+    """Return one timestamp shared by the parent process and its DDP workers."""
+    return os.environ.setdefault(
+        "OPENVPR_RUN_TIMESTAMP",
+        datetime.now().strftime("%Y%m%d_%H%M%S"),
     )
 
 
-    # Let's instantiate the backbone, aggregator and loss function. These are the main components of the VPRFramework
-    # Make sure the model_config.yaml file is properly configured
-    backbone = get_instance(config['backbone']['module'], config['backbone']['class'], config['backbone']['params'])
-    out_channels = backbone.out_channels # all backbones should have an out_channels attribute
-    
-    # most of the time, the aggregator needs to know the number of output channels of the backbone
-    # that arguments is passed to the aggregator as a parameter `in_channels` for some aggregators
-    if 'in_channels' in config['aggregator']['params']:
-        if config['aggregator']['params']['in_channels'] is None:
-            config['aggregator']['params']['in_channels'] = out_channels
-    
-    aggregator = get_instance(config['aggregator']['module'], config['aggregator']['class'], config['aggregator']['params'])
-    loss_function = get_instance(config['loss_function']['module'], config['loss_function']['class'], config['loss_function']['params'])
+def get_instance(spec: dict[str, Any]):
+    module = importlib.import_module(spec["module"])
+    component = getattr(module, spec["class"])
+    return component(**dict(spec.get("params") or {}))
 
-    vpr_model = VPRFramework(
+
+def build_components(config: dict[str, Any]):
+    backbone = get_instance(config["backbone"])
+    aggregator_spec = config["aggregator"]
+    aggregator_params = dict(aggregator_spec.get("params") or {})
+    for channel_key in ("in_channels", "num_channels"):
+        if channel_key in aggregator_params and aggregator_params[channel_key] is None:
+            aggregator_params[channel_key] = backbone.out_channels
+    aggregator = get_instance({**aggregator_spec, "params": aggregator_params})
+    loss_function = get_instance(config["loss_function"])
+    return backbone, aggregator, loss_function
+
+
+def build_datamodule(config: dict[str, Any]) -> VPRDataModule:
+    params = dict(config["datamodule"])
+    params["inference_input"] = config["inference"].get("input")
+    params["inference_recursive"] = config["inference"].get("recursive", True)
+    return VPRDataModule(**params)
+
+
+def build_model(config: dict[str, Any]) -> VPRFramework:
+    backbone, aggregator, loss_function = build_components(config)
+    trainer_config = config["trainer"]
+    mode = config["mode"]
+    descriptor_output = config["evaluation"].get("descriptor_output")
+    if mode == "infer":
+        descriptor_output = config["inference"].get("output")
+    return VPRFramework(
         backbone=backbone,
         aggregator=aggregator,
         loss_function=loss_function,
-        optimizer=config['trainer']['optimizer'],
-        lr=config['trainer']['lr'],
-        weight_decay=config['trainer']['wd'],
-        warmup_steps=config['trainer']['warmup'],
-        milestones=config['trainer']['milestones'],
-        lr_mult=config['trainer']['lr_mult'],
-        verbose= not config["silent"],
-        config_dict=config, # pass the config to the framework in order to save it
+        optimizer=trainer_config["optimizer"],
+        lr=trainer_config["lr"],
+        backbone_lr=trainer_config.get("backbone_lr"),
+        aggregator_lr=trainer_config.get("aggregator_lr"),
+        weight_decay=trainer_config["wd"],
+        momentum=trainer_config.get("momentum", 0.9),
+        warmup_steps=trainer_config["warmup"],
+        lr_sched=trainer_config.get("lr_sched", "linear"),
+        lr_sched_args=trainer_config.get("lr_sched_args"),
+        milestones=trainer_config["milestones"],
+        lr_mult=trainer_config["lr_mult"],
+        cross_device_batch=trainer_config.get("cross_device_batch", True),
+        global_token_source=trainer_config.get("global_token_source", "backbone"),
+        k_values=config["evaluation"]["k_values"],
+        descriptor_output=descriptor_output,
+        verbose=not config["silent"],
+        config_dict=config,
     )
 
-    if config["compile"]:
-        vpr_model = torch.compile(vpr_model)
+
+def _strip_uniform_prefix(state_dict: dict[str, torch.Tensor], prefix: str):
+    if state_dict and all(key.startswith(prefix) for key in state_dict):
+        return {key[len(prefix) :]: value for key, value in state_dict.items()}
+    return state_dict
 
 
-    # Let's define the TensorBoardLogger
-    # We will save under the logs directory 
-    # and use the backbone name as the subdirectory
-    # e.g. a BoQ model with ResNet50 backbone will be saved under logs/ResNet50/BoQ
-    # this makes it easy to compared different aggregators with the same backbone
-    tensorboard_logger = TensorBoardLogger(
-        save_dir=f"./logs/{backbone.backbone_name}",
-        name=f"{aggregator.__class__.__name__}",
-        default_hp_metric=False
+def load_weights(
+    model: VPRFramework,
+    checkpoint_path: str | Path,
+    *,
+    strict: bool,
+) -> None:
+    checkpoint_path = Path(checkpoint_path).expanduser()
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"Checkpoint does not exist: {checkpoint_path}")
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    state_dict = unwrap_state_dict(payload)
+    for prefix in ("module.", "_orig_mod."):
+        state_dict = _strip_uniform_prefix(state_dict, prefix)
+    incompatible = model.load_state_dict(state_dict, strict=strict)
+    if incompatible.missing_keys or incompatible.unexpected_keys:
+        print(
+            "Weights loaded with incompatible keys:\n"
+            f"  missing: {list(incompatible.missing_keys)}\n"
+            f"  unexpected: {list(incompatible.unexpected_keys)}"
+        )
+
+
+def build_callbacks(config: dict[str, Any], mode: str):
+    from src.utils.callbacks import (
+        CustomRichProgressBar,
+        CustomRRichModelSummary,
+        DatamoduleSummary,
     )
-    
-    # Let's define the checkpointing.
-    # We use a callback and give it to the trained
-    # The ModelCheckpoint callback saves the best k models based on a validation metric
-    # In this example we are using msls-val/R1 as the metric to monitor
-    # The checkpoint files will be saved in the logs directory (which we defined in the TensorBoardLogger)
-    checkpoint_cb = ModelCheckpoint(
-        monitor="msls-val/R1",
-        filename="epoch({epoch:02d})_step({step:04d})_R1[{msls-val/R1:.4f}]_R5[{msls-val/R5:.4f}]",
-        auto_insert_metric_name=False,
-        save_weights_only=False,
-        save_top_k=3,
-        mode="max",
-    )
-    
-    # Let's define the progress bar, model summary and data summary callbacks
-    from src.utils.callbacks import CustomRichProgressBar, CustomRRichModelSummary, DatamoduleSummary
-    # there are multiple themes you can choose from. They are defined in src.utils.callbacks
-    # example: default, cool_modern, vibrant_high_contrast, green_burgundy, magenta
-    progress_bar_cb = CustomRichProgressBar(config["display_theme"])    
-    model_summary_cb = CustomRRichModelSummary(config["display_theme"])    
-    data_summary_cb = DatamoduleSummary(config["display_theme"])
-     
 
-    trainer = Trainer(
-        accelerator="gpu",
-        devices=[0],
-        logger=tensorboard_logger,
-        num_sanity_val_steps=0, # is -1 to run one pass on all validation sets before training starts
-        precision="16-mixed",
-        max_epochs=config['trainer']['max_epochs'],
+    callbacks = [CustomRichProgressBar(config["display_theme"])]
+    if mode != "train":
+        return callbacks
+
+    checkpoint_config = config["checkpoint"]
+    callbacks.extend(
+        [
+            ModelCheckpoint(
+                monitor=checkpoint_config["monitor"],
+                filename="epoch={epoch:03d}-step={step}",
+                auto_insert_metric_name=False,
+                save_weights_only=False,
+                save_top_k=checkpoint_config["save_top_k"],
+                save_last=checkpoint_config["save_last"],
+                mode="max",
+            ),
+            DatamoduleSummary(config["display_theme"]),
+            CustomRRichModelSummary(config["display_theme"]),
+        ]
+    )
+    return callbacks
+
+
+def build_trainer(config: dict[str, Any], model: VPRFramework) -> Trainer:
+    runtime = config["runtime"]
+    backbone_name = getattr(model.backbone, "backbone_name", type(model.backbone).__name__)
+    logger = TensorBoardLogger(
+        save_dir=str(config.get("log_dir", "./logs")),
+        name=f"{backbone_name}/{type(model.aggregator).__name__}",
+        version=get_run_timestamp(),
+        default_hp_metric=False,
+    )
+    return Trainer(
+        accelerator=runtime["accelerator"],
+        devices=runtime["devices"],
+        strategy=runtime["strategy"],
+        num_nodes=runtime.get("num_nodes", 1),
+        precision=runtime["precision"],
+        deterministic=runtime.get("deterministic", False),
+        logger=logger,
+        max_epochs=config["trainer"]["max_epochs"],
+        callbacks=build_callbacks(config, config["mode"]),
+        num_sanity_val_steps=0,
         check_val_every_n_epoch=1,
-        callbacks=[
-            checkpoint_cb,
-            data_summary_cb,    # this will print the data summary
-            model_summary_cb,   # this will print the model summary
-            progress_bar_cb,    # this will print the progress bar
-            ],
         reload_dataloaders_every_n_epochs=1,
         log_every_n_steps=10,
-        fast_dev_run=config["dev"], # dev mode (only runs one train iteration and one valid iteration, no checkpointing and no performance tracking).
-        enable_model_summary=False, # we are using our own model summary
+        fast_dev_run=config["dev"],
+        enable_model_summary=False,
+        use_distributed_sampler=True,
     )
 
-    # save the config into logs directory
-    # with open(f"{tensorboard_logger.log_dir}/custom_config.yaml", 'w') as file:
-    #     yaml.dump(config, file)
-    
-    trainer.fit(model=vpr_model, datamodule=datamodule)
 
-def evaluate(config):
-    print("Evaluation mode selected.")
-    # Your evaluation logic here
+def validate_lifecycle_config(config: dict[str, Any]) -> None:
+    mode = config["mode"]
+    resume = config["checkpoint"].get("resume")
+    weights = config["checkpoint"].get("weights")
+    if mode != "train" and resume:
+        raise ValueError("checkpoint.resume is only valid in train mode; use weights for evaluation")
+    if resume and weights:
+        raise ValueError("Choose either resume (full state) or weights (model only), not both")
+    if mode in {"test", "export", "infer"} and not weights:
+        raise ValueError(f"{mode} mode requires checkpoint.weights or --weights")
+    if mode == "export" and not config["evaluation"].get("descriptor_output"):
+        raise ValueError("export mode requires evaluation.descriptor_output or --output")
+    if mode == "infer" and not config["inference"].get("input"):
+        raise ValueError("infer mode requires inference.input or --input")
 
-def main():
-    from argparser import parse_args
+
+def main() -> None:
     config = parse_args()
-    if config["train"]:
-        train(config)
-    # elif args.test:
-        # evaluate(args, config)
-    # else:
-        # parser.print_help()
+    validate_lifecycle_config(config)
+    seed_everything(config["seed"], workers=True)
+    if torch.cuda.is_available():
+        torch.backends.cuda.enable_flash_sdp(True)
+
+    datamodule = build_datamodule(config)
+    model = build_model(config)
+    weights = config["checkpoint"].get("weights")
+    if weights:
+        load_weights(model, weights, strict=config["checkpoint"].get("strict", True))
+    if config["compile"]:
+        model = torch.compile(model)
+    trainer = build_trainer(config, model)
+
+    mode = config["mode"]
+    if mode == "train":
+        resume = config["checkpoint"].get("resume")
+        if resume is not None and not Path(resume).expanduser().is_file():
+            raise FileNotFoundError(f"Resume checkpoint does not exist: {resume}")
+        trainer.fit(model=model, datamodule=datamodule, ckpt_path=resume)
+    elif mode in {"test", "export"}:
+        trainer.test(model=model, datamodule=datamodule)
+    elif mode == "infer":
+        trainer.predict(model=model, datamodule=datamodule, return_predictions=False)
+    else:
+        raise ValueError(f"Unknown mode: {mode}")
+
 
 if __name__ == "__main__":
     main()

@@ -1,74 +1,72 @@
+from __future__ import annotations
+
+import warnings
 import torch
-import torch.nn as nn
 
+from .common import DinoLikeBackbone, load_module_checkpoint
 
-class DinoV2(nn.Module):
+class DinoV2(DinoLikeBackbone):
     AVAILABLE_MODELS = [
-        'dinov2_vits14',
-        'dinov2_vitb14',
-        'dinov2_vitl14',
-        'dinov2_vitg14'
+        "dinov2_vits14",
+        "dinov2_vitb14",
+        "dinov2_vitl14",
+        "dinov2_vitg14",
+        "dinov2_vits14_reg",
+        "dinov2_vitb14_reg",
+        "dinov2_vitl14_reg",
+        "dinov2_vitg14_reg",
     ]
-    
+
     def __init__(
         self,
-        backbone_name="dinov2_vitb14",
-        num_unfrozen_blocks=2,
-        return_cls_token=False,
-    ):
-        """DinoV2 backbone with the ability to keep only the last num_unfrozen_blocks trainable.
-
-        Args:
-            backbone_name (str, optional): DinoV2 variant. Defaults to "dinov2_vitb14".
-            num_unfrozen_blocks (int, optional): number of blocks to unfreeze. Defaults to 2.
-
-        Raises:
-            ValueError: if the backbone_name is not in the available models.
-        """
-        super().__init__()
-        
-        self.backbone_name = backbone_name
-        self.num_unfrozen_blocks = num_unfrozen_blocks
-        self.return_cls_token = return_cls_token
-        # make sure the backbone_name is in the available models
-        if self.backbone_name not in self.AVAILABLE_MODELS:
-            raise ValueError(f"Backbone {self.backbone_name} is not recognized!" 
-                             f"Supported backbones are: {self.AVAILABLE_MODELS}")
-                             
-                
-        self.dino = torch.hub.load('facebookresearch/dinov2', self.backbone_name)
-        
-        # freeze the patch embedding and positional encoding
-        self.dino.patch_embed.requires_grad_(False)
-        self.dino.pos_embed.requires_grad_(False)
-        
-        # freeze the first blocks, keep only the last num_unfrozen_blocks trainable
-        for i in range(len(self.dino.blocks) - self.num_unfrozen_blocks):
-            self.dino.blocks[i].requires_grad_(False)
-        
-        self.out_channels = self.dino.embed_dim
-
-    def forward(self, x):
-        B, _, H, W = x.shape
-        # No need to compute gradients for frozen layers
-        with torch.no_grad():
-            x = self.dino.prepare_tokens_with_masks(x)
-            for blk in self.dino.blocks[ : -self.num_unfrozen_blocks]:
-                x = blk(x)
-        x = x.detach()
-
-        # Last blocks are trained
-        for blk in self.dino.blocks[-self.num_unfrozen_blocks : ]:
-            x = blk(x)
+        backbone_name: str = "dinov2_vitb14",
+        num_unfrozen_blocks: int = 2,
+        return_cls_token: bool = True,
+        repository: str = "facebookresearch/dinov2",
+        source: str = "github",
+        pretrained: bool = True,
+        weights_path: str | None = None,
+        checkpoint_key: str | None = None,
+        strict: bool = True,
+    ) -> None:
+        # return_cls_token is retained for backwards-compatible YAML configs.
+        del return_cls_token
+        if backbone_name not in self.AVAILABLE_MODELS:
+            raise ValueError(
+                f"Backbone {backbone_name} is not recognized. "
+                f"Supported backbones: {self.AVAILABLE_MODELS}"
+            )
             
-        x_cls = x[:, 0]
-        x = x[:, 1:] # remove the [CLS] token
-        
-        # reshape the output tensor to B, C, H, W
-        _, _, C = x.shape # we know C == self.dino.embed_dim, but still...
-        x = x.permute(0, 2, 1).contiguous().view(B, C, H//14, W//14)
-        
-        if self.return_cls_token:
-            return x, x_cls
-        
-        return x
+        with warnings.catch_warnings():
+        # deal with warnings
+            warnings.filterwarnings(
+                "ignore",
+                message=r"xFormers is not available.*",
+                category=UserWarning,
+            )
+            encoder = torch.hub.load(
+                repository,
+                backbone_name,
+                source=source,
+                pretrained=pretrained and weights_path is None,
+            )
+        # encoder = torch.hub.load(
+        #     repository,
+        #     backbone_name,
+        #     source=source,
+        #     pretrained=pretrained and weights_path is None,
+        # )
+        if weights_path is not None:
+            load_module_checkpoint(
+                encoder,
+                weights_path,
+                checkpoint_key=checkpoint_key,
+                strict=strict,
+            )
+        super().__init__(
+            encoder,
+            backbone_name=backbone_name,
+            patch_size=14,
+            out_channels=encoder.embed_dim,
+            num_unfrozen_blocks=num_unfrozen_blocks,
+        )

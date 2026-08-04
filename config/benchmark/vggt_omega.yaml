@@ -1,0 +1,10 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones
+  class: VGGTOmegaEncoder
+  params:
+    repo_path: null
+    # Gated file: facebook/VGGT-Omega/vggt_omega_1b_512.pt
+    checkpoint_path: null
+    num_unfrozen_blocks: 0

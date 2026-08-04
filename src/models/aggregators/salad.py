@@ -69,6 +69,7 @@ class SALAD(nn.Module):
         ) -> None:
         super().__init__()
 
+        self.requires_global_token = True
         self.num_channels = num_channels
         self.num_clusters= num_clusters
         self.cluster_dim = cluster_dim

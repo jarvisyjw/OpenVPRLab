@@ -1,0 +1,11 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones
+  class: DA3Encoder
+  params:
+    repo_path: null
+    # ViT-L/14 keeps this comparison architecture-matched to DINOv2-L.
+    model_id: depth-anything/DA3-LARGE
+    checkpoint_path: null
+    num_unfrozen_blocks: 0
