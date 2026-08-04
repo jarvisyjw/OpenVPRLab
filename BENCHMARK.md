@@ -47,6 +47,8 @@ git clone https://github.com/facebookresearch/vggt.git external/vggt
 git clone https://github.com/facebookresearch/vggt-omega.git external/vggt-omega
 git clone https://github.com/ByteDance-Seed/Depth-Anything-3.git external/da3
 git clone --recursive https://github.com/naver/mast3r.git external/mast3r
+git clone https://github.com/facebookresearch/dinov2.git external/dinov2
+git clone https://github.com/facebookresearch/dinov3.git external/dinov3
 ```
 
 Install each project’s declared runtime dependencies. `repo_path` makes the

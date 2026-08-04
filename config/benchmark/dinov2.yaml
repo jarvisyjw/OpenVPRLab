@@ -1,9 +1,0 @@
-inherits: base.yaml
-
-backbone:
-  module: src.models.backbones
-  class: DinoV2
-  params:
-    # Architecture-matched control for Pi3 and VGGT.
-    backbone_name: dinov2_vitl14_reg
-    num_unfrozen_blocks: 0
