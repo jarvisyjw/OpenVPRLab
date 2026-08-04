@@ -103,6 +103,32 @@ python scripts/run_benchmark_matrix.py \
 
 Add `--dry-run` to inspect commands before launching expensive experiments.
 
+### Backbone smoke test
+
+Before running the full matrix, load every configured backbone and execute one
+minimal train batch plus one validation batch:
+
+```bash
+python scripts/smoke_test_backbones.py --devices 0,1
+```
+
+The smoke runner uses two places with two images each per GPU, disables data
+loader workers, continues after individual failures, and prints a final
+PASS/FAIL summary. This checks repository imports, upstream checkpoint loading,
+the backbone/aggregator interface, forward and backward passes, and optimizer
+construction without producing a normal training run. Test only selected
+backbones or inspect the commands with:
+
+```bash
+python scripts/smoke_test_backbones.py \
+  --backbones dinov2_vitb pi3 vggt \
+  --devices 0 \
+  --dry-run
+```
+
+Populate each config's `repo_path`, `weights_path`, or `checkpoint_path` before
+running it. A nonzero script exit status means at least one backbone failed.
+
 The hyperparameters for each experiment are saved as `hparams.yaml`, for
 example `logs/dinov2_vitb14/SALAD/20260804_103045/hparams.yaml`. Run directories
 use the start time in `YYYYMMDD_HHMMSS` format.
