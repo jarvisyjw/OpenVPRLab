@@ -1,10 +1,10 @@
-inherits: base.yaml
+inherits: base_p16.yaml
 
 backbone:
   module: src.models.backbones
   class: VGGTOmegaEncoder
   params:
-    repo_path: null
+    repo_path: external/vggt-omega
     # Gated file: facebook/VGGT-Omega/vggt_omega_1b_512.pt
-    checkpoint_path: null
+    checkpoint_path: /data/jwyu/public_weights/VGGT-Omega/vggt_omega_1b_512.pt
     num_unfrozen_blocks: 0

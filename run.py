@@ -164,6 +164,7 @@ def build_trainer(config: dict[str, Any], model: VPRFramework) -> Trainer:
         strategy=runtime["strategy"],
         num_nodes=runtime.get("num_nodes", 1),
         precision=runtime["precision"],
+        accumulate_grad_batches=runtime.get("accumulate_grad_batches", 1),
         deterministic=runtime.get("deterministic", False),
         logger=logger,
         max_epochs=config["trainer"]["max_epochs"],

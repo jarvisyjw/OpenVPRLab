@@ -91,7 +91,8 @@ python run.py --config config/benchmark/pi3.yaml --probe boq --devices 0,1
 python run.py --config config/benchmark/pi3.yaml --probe gem --devices 0,1
 ```
 
-Run a sequential matrix (use a scheduler around this script for parallel jobs):
+Run a sequential frozen-versus-fine-tuned matrix (0, 2, 3, and 4 final
+unfrozen blocks by default; use a scheduler around this script for parallel jobs):
 
 ```bash
 python scripts/run_benchmark_matrix.py \
@@ -101,7 +102,36 @@ python scripts/run_benchmark_matrix.py \
   --devices 0,1
 ```
 
-Add `--dry-run` to inspect commands before launching expensive experiments.
+Add `--dry-run` to inspect commands before launching expensive experiments. Each
+matrix writes a `manifest.jsonl` and isolated TensorBoard/checkpoint directories
+under `logs/benchmark_matrix/<run-id>/`. Summarize completed runs with:
+
+```bash
+python scripts/summarize_benchmark_matrix.py logs/benchmark_matrix/<run-id>
+```
+
+If interrupted, resume the same matrix without repeating completed runs:
+
+```bash
+python scripts/run_benchmark_matrix.py --run-id <run-id> --resume --devices 0,1
+```
+
+To resume only a failed DINOv3 SALAD run while leaving every completed
+experiment untouched, constrain the matrix selection to that experiment:
+
+```bash
+python scripts/run_benchmark_matrix.py \
+  --run-id <run-id> \
+  --resume \
+  --backbones dinov3 \
+  --probes salad \
+  --unfrozen-blocks 4 \
+  --seeds 42 \
+  --devices 0,1
+```
+
+`config/benchmark/dinov3.yaml` uses two 30-image microbatches per GPU for an
+effective batch size of 60 during ViT-L fine-tuning.
 
 ### Backbone smoke test
 

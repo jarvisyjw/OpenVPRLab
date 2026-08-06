@@ -1,4 +1,12 @@
-inherits: base.yaml
+inherits: base_p16.yaml
+
+datamodule:
+  # Two 30-image microbatches preserve the effective 60-image batch per GPU
+  # while fitting ViT-L fine-tuning in 24 GB GPUs.
+  batch_size: 30
+
+runtime:
+  accumulate_grad_batches: 2
 
 backbone:
   module: src.models.backbones
@@ -8,5 +16,7 @@ backbone:
     backbone_name: dinov3_vitl16
     num_unfrozen_blocks: 0
     # Set source: local and repository: /path/to/dinov3 for offline use.
-    repository: facebookresearch/dinov3
-    source: github
+    repository: external/dinov3
+    source: local
+    pretrained: false
+    weights_path: /data/jwyu/public_weights/DINOv3/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth

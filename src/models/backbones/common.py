@@ -76,11 +76,21 @@ def load_module_checkpoint(
     checkpoint_key: str | None = None,
     strict: bool = True,
 ) -> tuple[list[str], list[str]]:
-    payload = torch.load(
-        Path(checkpoint_path).expanduser(),
-        map_location="cpu",
-        weights_only=False,
-    )
+    path = Path(checkpoint_path).expanduser()
+    if path.suffix == ".safetensors":
+        try:
+            from safetensors.torch import load_file
+        except ImportError as exc:
+            raise ImportError(
+                "Loading a .safetensors checkpoint requires the safetensors package"
+            ) from exc
+        payload = load_file(path, device="cpu")
+    else:
+        payload = torch.load(
+            path,
+            map_location="cpu",
+            weights_only=False,
+        )
     state_dict = unwrap_state_dict(payload, checkpoint_key)
     incompatible = module.load_state_dict(state_dict, strict=strict)
     return list(incompatible.missing_keys), list(incompatible.unexpected_keys)
