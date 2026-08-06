@@ -21,4 +21,5 @@ dependencies:
       - huggingface-hub
       - safetensors
       - einops
+      - termcolor
       - pytest
