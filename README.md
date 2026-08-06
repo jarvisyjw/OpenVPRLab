@@ -45,18 +45,16 @@ conda activate openvpr
 
 DINOv2 and DINOv3 adapters support official Torch Hub repositories and local
 checkouts. The current `dinov2_vitb.yaml` uses `external/dinov2` and a local
-`weights_path`. For the 3D models, clone the official project and either install
-it or set `backbone.params.repo_path` to the checkout:
+`weights_path`. Clone all external repositories and write their absolute paths
+to the corresponding files in `config/benchmark/` with:
 
 ```bash
-git clone --recursive https://github.com/yyfz/Pi3.git external/Pi3
-git clone https://github.com/facebookresearch/vggt.git external/vggt
-git clone https://github.com/facebookresearch/vggt-omega.git external/vggt-omega
-git clone https://github.com/ByteDance-Seed/Depth-Anything-3.git external/da3
-git clone --recursive https://github.com/naver/mast3r.git external/mast3r
-git clone https://github.com/facebookresearch/dinov2.git external/dinov2
-git clone https://github.com/facebookresearch/dinov3.git external/dinov3
+python scripts/setup_external_repos.py
 ```
+
+Existing Git checkouts are preserved. Use `--dry-run` to preview the clone and
+configuration actions, or `--external-dir /path/to/checkouts` to choose another
+location.
 
 Install each project’s declared runtime dependencies. `repo_path` makes the
 source importable but does not install compiled dependencies such as xFormers
