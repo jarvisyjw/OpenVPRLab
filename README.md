@@ -45,18 +45,16 @@ conda activate openvpr
 
 DINOv2 and DINOv3 adapters support official Torch Hub repositories and local
 checkouts. The current `dinov2_vitb.yaml` uses `external/dinov2` and a local
-`weights_path`. For the 3D models, clone the official project and either install
-it or set `backbone.params.repo_path` to the checkout:
+`weights_path`. Clone all external repositories and write their absolute paths
+to the corresponding files in `config/benchmark/` with:
 
 ```bash
-git clone --recursive https://github.com/yyfz/Pi3.git external/Pi3
-git clone https://github.com/facebookresearch/vggt.git external/vggt
-git clone https://github.com/facebookresearch/vggt-omega.git external/vggt-omega
-git clone https://github.com/ByteDance-Seed/Depth-Anything-3.git external/da3
-git clone --recursive https://github.com/naver/mast3r.git external/mast3r
-git clone https://github.com/facebookresearch/dinov2.git external/dinov2
-git clone https://github.com/facebookresearch/dinov3.git external/dinov3
+python scripts/setup_external_repos.py
 ```
+
+Existing Git checkouts are preserved. Use `--dry-run` to preview the clone and
+configuration actions, or `--external-dir /path/to/checkouts` to choose another
+location.
 
 Install each project’s declared runtime dependencies. `repo_path` makes the
 source importable but does not install compiled dependencies such as xFormers
@@ -91,7 +89,8 @@ python run.py --config config/benchmark/pi3.yaml --probe boq --devices 0,1
 python run.py --config config/benchmark/pi3.yaml --probe gem --devices 0,1
 ```
 
-Run a sequential matrix (use a scheduler around this script for parallel jobs):
+Run a sequential frozen-versus-fine-tuned matrix (0, 2, 3, and 4 final
+unfrozen blocks by default; use a scheduler around this script for parallel jobs):
 
 ```bash
 python scripts/run_benchmark_matrix.py \
@@ -101,7 +100,62 @@ python scripts/run_benchmark_matrix.py \
   --devices 0,1
 ```
 
-Add `--dry-run` to inspect commands before launching expensive experiments.
+Add `--dry-run` to inspect commands before launching expensive experiments. Each
+matrix writes a `manifest.jsonl` and isolated TensorBoard/checkpoint directories
+under `logs/benchmark_matrix/<run-id>/`. Summarize completed runs with:
+
+```bash
+python scripts/summarize_benchmark_matrix.py logs/benchmark_matrix/<run-id>
+```
+
+If interrupted, resume the same matrix without repeating completed runs:
+
+```bash
+python scripts/run_benchmark_matrix.py --run-id <run-id> --resume --devices 0,1
+```
+
+To resume only a failed DINOv3 SALAD run while leaving every completed
+experiment untouched, constrain the matrix selection to that experiment:
+
+```bash
+python scripts/run_benchmark_matrix.py \
+  --run-id <run-id> \
+  --resume \
+  --backbones dinov3 \
+  --probes salad \
+  --unfrozen-blocks 4 \
+  --seeds 42 \
+  --devices 0,1
+```
+
+`config/benchmark/dinov3.yaml` uses two 30-image microbatches per GPU for an
+effective batch size of 60 during ViT-L fine-tuning.
+
+### Backbone smoke test
+
+Before running the full matrix, load every configured backbone and execute one
+minimal train batch plus one validation batch:
+
+```bash
+python scripts/smoke_test_backbones.py --devices 0,1
+```
+
+The smoke runner uses two places with two images each per GPU, disables data
+loader workers, continues after individual failures, and prints a final
+PASS/FAIL summary. This checks repository imports, upstream checkpoint loading,
+the backbone/aggregator interface, forward and backward passes, and optimizer
+construction without producing a normal training run. Test only selected
+backbones or inspect the commands with:
+
+```bash
+python scripts/smoke_test_backbones.py \
+  --backbones dinov2_vitb pi3 vggt \
+  --devices 0 \
+  --dry-run
+```
+
+Populate each config's `repo_path`, `weights_path`, or `checkpoint_path` before
+running it. A nonzero script exit status means at least one backbone failed.
 
 The hyperparameters for each experiment are saved as `hparams.yaml`, for
 example `logs/dinov2_vitb14/SALAD/20260804_103045/hparams.yaml`. Run directories

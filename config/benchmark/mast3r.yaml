@@ -1,10 +1,10 @@
-inherits: base.yaml
+inherits: base_p16.yaml
 
 backbone:
   module: src.models.backbones
   class: MASt3REncoder
   params:
-    repo_path: null
+    repo_path: external/mast3r
     model_id: naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric
-    checkpoint_path: null
+    checkpoint_path: /data/jwyu/public_weights/MASt3R/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth
     num_unfrozen_blocks: 0

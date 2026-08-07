@@ -84,17 +84,30 @@ python run.py --config config/benchmark/pi3.yaml --probe boq --devices 0,1
 python run.py --config config/benchmark/pi3.yaml --probe gem --devices 0,1
 ```
 
-Run a sequential matrix (use a scheduler around this script for parallel jobs):
+Run a sequential frozen-versus-fine-tuned matrix (0, 2, 3, and 4 final
+unfrozen blocks by default; use a scheduler around this script for parallel jobs):
 
 ```bash
 python scripts/run_benchmark_matrix.py \
-  --backbones dinov2 pi3 vggt \
+  --backbones dinov2_vitb pi3 vggt \
   --probes salad boq gem \
   --seeds 41 42 43 \
   --devices 0,1
 ```
 
-Add `--dry-run` to inspect commands before launching expensive experiments.
+Add `--dry-run` to inspect commands before launching expensive experiments. Each
+matrix writes a `manifest.jsonl` and isolated TensorBoard/checkpoint directories
+under `logs/benchmark_matrix/<run-id>/`. Summarize completed runs with:
+
+```bash
+python scripts/summarize_benchmark_matrix.py logs/benchmark_matrix/<run-id>
+```
+
+If interrupted, resume the same matrix without repeating completed runs:
+
+```bash
+python scripts/run_benchmark_matrix.py --run-id <run-id> --resume --devices 0,1
+```
 
 `datamodule.batch_size` is per process. With `cross_device_batch: true`,
 descriptors and labels are gathered with gradients before mining, so every rank

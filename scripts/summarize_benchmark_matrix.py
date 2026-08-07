@@ -1,0 +1,92 @@
+"""Collect TensorBoard scalar summaries from a benchmark-matrix run into CSV."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Summarize a run_benchmark_matrix.py output directory"
+    )
+    parser.add_argument("matrix_dir", type=Path)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="CSV destination (default: <matrix_dir>/summary.csv)",
+    )
+    return parser.parse_args()
+
+
+def completed_experiments(manifest_path: Path) -> dict[str, dict]:
+    completed: dict[str, dict] = {}
+    for line in manifest_path.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record.get("status") == "completed":
+            completed[record["experiment"]] = record
+    return completed
+
+
+def event_scalars(log_dir: Path) -> dict[str, float]:
+    try:
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+    except ImportError as exc:
+        raise ImportError("Summarization requires the tensorboard package") from exc
+
+    values: dict[str, float] = {}
+    for event_file in log_dir.rglob("events.out.tfevents.*"):
+        accumulator = EventAccumulator(str(event_file))
+        accumulator.Reload()
+        for tag in accumulator.Tags().get("scalars", []):
+            events = accumulator.Scalars(tag)
+            if events:
+                # Validation recall is reported as the best achieved value per run.
+                values[tag] = max(values.get(tag, float("-inf")), max(e.value for e in events))
+    return values
+
+
+def main() -> None:
+    args = parse_args()
+    matrix_dir = args.matrix_dir.expanduser().resolve()
+    manifest_path = matrix_dir / "manifest.jsonl"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Matrix manifest not found: {manifest_path}")
+    output = (args.output or matrix_dir / "summary.csv").expanduser()
+    experiments = completed_experiments(manifest_path)
+
+    rows: list[dict[str, str | float | int]] = []
+    metric_names: set[str] = set()
+    for name, record in sorted(experiments.items()):
+        metrics = event_scalars(matrix_dir / name)
+        metric_names.update(metrics)
+        rows.append(
+            {
+                "experiment": name,
+                "backbone": record["backbone"],
+                "probe": record["probe"],
+                "num_unfrozen_blocks": record["num_unfrozen_blocks"],
+                "seed": record["seed"],
+                **metrics,
+            }
+        )
+
+    fieldnames = [
+        "experiment",
+        "backbone",
+        "probe",
+        "num_unfrozen_blocks",
+        "seed",
+        *sorted(metric_names),
+    ]
+    with output.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Wrote {len(rows)} completed experiments to {output}")
+
+
+if __name__ == "__main__":
+    main()

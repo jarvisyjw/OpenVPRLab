@@ -4,7 +4,7 @@ backbone:
   module: src.models.backbones
   class: VGGTEncoder
   params:
-    repo_path: null
+    repo_path: external/vggt
     model_id: facebook/VGGT-1B
-    checkpoint_path: null
+    checkpoint_path: /data/jwyu/public_weights/VGGT/model.pt
     num_unfrozen_blocks: 0

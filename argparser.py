@@ -65,6 +65,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "devices": "auto",
         "strategy": "auto",
         "precision": "16-mixed",
+        "accumulate_grad_batches": 1,
         "num_nodes": 1,
         "deterministic": False,
     },
@@ -191,6 +192,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--num_workers", type=int)
 
     parser.add_argument("--backbone", type=str)
+    parser.add_argument(
+        "--num_unfrozen_blocks",
+        type=int,
+        help="Number of final backbone transformer blocks to fine-tune",
+    )
     parser.add_argument("--aggregator", type=str)
     parser.add_argument(
         "--probe",
@@ -228,6 +234,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--devices", type=_parse_devices)
     parser.add_argument("--strategy", type=str)
     parser.add_argument("--precision", type=str)
+    parser.add_argument(
+        "--accumulate_grad_batches",
+        type=int,
+        help="Number of microbatches to accumulate before each optimizer step",
+    )
+    parser.add_argument(
+        "--log_dir",
+        type=Path,
+        help="TensorBoard and checkpoint output root",
+    )
     return parser
 
 
@@ -272,6 +288,10 @@ def parse_args(argv: list[str] | None = None) -> dict[str, Any]:
         value = getattr(args, argument)
         if value is not None:
             config[section]["class"] = value
+    if args.num_unfrozen_blocks is not None:
+        if args.num_unfrozen_blocks < 0:
+            raise ValueError("--num_unfrozen_blocks must be non-negative")
+        config["backbone"]["params"]["num_unfrozen_blocks"] = args.num_unfrozen_blocks
     if args.probe is not None:
         config["aggregator"] = deepcopy(PROBE_PRESETS[args.probe])
 
@@ -297,10 +317,14 @@ def parse_args(argv: list[str] | None = None) -> dict[str, Any]:
         value = getattr(args, key)
         if value is not None:
             config["checkpoint"][key] = str(value.expanduser())
-    for key in ("devices", "strategy", "precision"):
+    for key in ("devices", "strategy", "precision", "accumulate_grad_batches"):
         value = getattr(args, key)
         if value is not None:
+            if key == "accumulate_grad_batches" and value < 1:
+                raise ValueError("--accumulate_grad_batches must be at least 1")
             config["runtime"][key] = value
+    if args.log_dir is not None:
+        config["log_dir"] = str(args.log_dir.expanduser())
     if args.input is not None:
         config["inference"]["input"] = str(args.input.expanduser())
     if args.output is not None:

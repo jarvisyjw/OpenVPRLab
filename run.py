@@ -164,6 +164,7 @@ def build_trainer(config: dict[str, Any], model: VPRFramework) -> Trainer:
         strategy=runtime["strategy"],
         num_nodes=runtime.get("num_nodes", 1),
         precision=runtime["precision"],
+        accumulate_grad_batches=runtime.get("accumulate_grad_batches", 1),
         deterministic=runtime.get("deterministic", False),
         logger=logger,
         max_epochs=config["trainer"]["max_epochs"],
@@ -198,8 +199,11 @@ def main() -> None:
     config = parse_args()
     validate_lifecycle_config(config)
     seed_everything(config["seed"], workers=True)
+    
     if torch.cuda.is_available():
-        torch.backends.cuda.enable_flash_sdp(True)
+        # for acceleration
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.enable_flash_sdp(True)    
 
     datamodule = build_datamodule(config)
     model = build_model(config)

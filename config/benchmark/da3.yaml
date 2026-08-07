@@ -4,8 +4,10 @@ backbone:
   module: src.models.backbones
   class: DA3Encoder
   params:
-    repo_path: null
+    repo_path: ./external/da3
     # ViT-L/14 keeps this comparison architecture-matched to DINOv2-L.
-    model_id: depth-anything/DA3-LARGE
-    checkpoint_path: null
+    model_id: depth-anything/DA3-LARGE-1.1
+    checkpoint_path: /data/jwyu/public_weights/DA3/DA3-LARGE-1.1/model.safetensors
+    # DA3 1.1 omits auxiliary prediction-head tensors that are unused by this encoder.
+    strict: false
     num_unfrozen_blocks: 0
