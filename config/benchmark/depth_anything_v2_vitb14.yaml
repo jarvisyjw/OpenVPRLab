@@ -1,0 +1,11 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones.external_depth
+  class: DepthAnythingV2Backbone
+  params:
+    repo_path: external/Depth-Anything-V2
+    checkpoint_path: external/Depth-Anything-V2/checkpoints/depth_anything_v2_vitb.pth
+    num_unfrozen_blocks: 0
+    return_cls_token: true
+    strict: true

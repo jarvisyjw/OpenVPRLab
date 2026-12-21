@@ -6,7 +6,7 @@ backbone:
   params:
     backbone_name: dinov2_vitb14
     num_unfrozen_blocks: 4
-    repository: external/dinov2
+    repository: "/data_fast/jwyu/workspace/OpenVPRLab/external/dinov2"
     source: local
     pretrained: false
-    weights_path: /data/jwyu/public_weights/DINOv2/dinov2_vitb14_pretrain.pth
+    weights_path: /data1/jwyu/public_weights/DINOv2/dinov2_vitb14_pretrain.pth

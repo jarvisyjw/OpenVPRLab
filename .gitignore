@@ -16,6 +16,9 @@ data/val/*
 
 docs/
 
+# Third-party source checkouts
+external/
+
 # Logs
 logs/
 
@@ -26,4 +29,4 @@ logs/
 .cache/
 
 # Ignore the data config file changes
-config/data/config.yaml 
+config/data/config.yaml

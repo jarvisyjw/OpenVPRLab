@@ -4,7 +4,7 @@ backbone:
   module: src.models.backbones
   class: MASt3REncoder
   params:
-    repo_path: external/mast3r
+    repo_path: "/data_fast/jwyu/workspace/OpenVPRLab/external/mast3r"
     model_id: naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric
-    checkpoint_path: /data/jwyu/public_weights/MASt3R/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth
+    checkpoint_path: /data1/jwyu/public_weights/MASt3R/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth
     num_unfrozen_blocks: 0

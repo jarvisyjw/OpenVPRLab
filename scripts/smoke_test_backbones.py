@@ -13,6 +13,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_ROOT = PROJECT_ROOT / "config" / "benchmark"
 PREFERRED_ORDER = (
     "dinov2_vitb",
+    "depth_anything_v2_vitb14",
+    "moge2_vitb14",
     "dinov3",
     "pi3",
     "vggt",

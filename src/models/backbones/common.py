@@ -37,6 +37,115 @@ class BackboneOutput:
         return self
 
 
+@dataclass
+class DualPathEncoderOutput:
+    """Optional geometry and retrieval results from a shared encoder stem."""
+
+    geometry_tokens: Optional[torch.Tensor]
+    retrieval: Optional[BackboneOutput]
+    positions: torch.Tensor
+
+    def validate(self) -> "DualPathEncoderOutput":
+        if self.geometry_tokens is not None and self.geometry_tokens.ndim != 3:
+            raise ValueError(
+                "geometry_tokens must have shape [B, N, C], "
+                f"got {tuple(self.geometry_tokens.shape)}"
+            )
+        if self.retrieval is not None:
+            self.retrieval.validate()
+        if self.positions.ndim != 3 or self.positions.shape[-1] != 2:
+            raise ValueError(
+                "positions must have shape [B, N, 2], "
+                f"got {tuple(self.positions.shape)}"
+            )
+        return self
+
+
+class LoRALinear(nn.Module):
+    """Unmerged LoRA branch around one frozen linear projection."""
+
+    def __init__(
+        self,
+        base_layer: nn.Linear,
+        rank: int,
+        alpha: float,
+        dropout: float = 0.05,
+    ) -> None:
+        super().__init__()
+        if rank <= 0:
+            raise ValueError(f"LoRA rank must be positive, got {rank}")
+        if alpha <= 0:
+            raise ValueError(f"LoRA alpha must be positive, got {alpha}")
+        if not 0.0 <= dropout < 1.0:
+            raise ValueError(f"LoRA dropout must be in [0, 1), got {dropout}")
+
+        self.base_layer = base_layer
+        self.base_layer.requires_grad_(False)
+        self.rank = int(rank)
+        self.alpha = float(alpha)
+        self.scaling = self.alpha / self.rank
+        self.lora_dropout = nn.Dropout(dropout)
+        self.lora_down = nn.Linear(base_layer.in_features, self.rank, bias=False)
+        self.lora_up = nn.Linear(self.rank, base_layer.out_features, bias=False)
+        self.enabled = True
+
+        nn.init.kaiming_uniform_(self.lora_down.weight, a=5**0.5)
+        nn.init.zeros_(self.lora_up.weight)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        base_output = self.base_layer(inputs)
+        if not self.enabled:
+            return base_output
+        delta = self.lora_up(self.lora_down(self.lora_dropout(inputs)))
+        return base_output + self.scaling * delta
+
+
+class PostEncoderLowRankAdapter(nn.Module):
+    """Token-wise low-rank residual branch for retrieval features."""
+
+    SUPPORTED_RANKS = (16, 32, 64)
+
+    def __init__(
+        self,
+        dim: int,
+        rank: int,
+        dropout: float = 0.05,
+        learnable_scale: bool = True,
+    ) -> None:
+        super().__init__()
+        if rank not in self.SUPPORTED_RANKS:
+            raise ValueError(
+                f"adapter rank must be one of {self.SUPPORTED_RANKS}, got {rank}"
+            )
+        if not 0.0 <= dropout < 1.0:
+            raise ValueError(f"adapter dropout must be in [0, 1), got {dropout}")
+
+        self.dim = int(dim)
+        self.rank = int(rank)
+        self.norm = nn.LayerNorm(self.dim)
+        self.down = nn.Linear(self.dim, self.rank, bias=False)
+        self.act = nn.GELU()
+        self.dropout = nn.Dropout(dropout)
+        self.up = nn.Linear(self.rank, self.dim, bias=False)
+        if learnable_scale:
+            self.scale = nn.Parameter(torch.ones(()))
+        else:
+            self.register_buffer("scale", torch.ones(()), persistent=False)
+
+        # Start as an exact identity branch while allowing the up projection to
+        # receive gradients on the first optimization step.
+        nn.init.zeros_(self.up.weight)
+
+    def forward(self, base_tokens: torch.Tensor) -> torch.Tensor:
+        if base_tokens.ndim != 3 or base_tokens.shape[-1] != self.dim:
+            raise ValueError(
+                f"Expected tokens with shape [B, N, {self.dim}], "
+                f"got {tuple(base_tokens.shape)}"
+            )
+        delta = self.up(self.dropout(self.act(self.down(self.norm(base_tokens)))))
+        return base_tokens + self.scale * delta
+
+
 def add_external_repo_to_path(repo_path: str | Path | None, package_name: str) -> None:
     """Make an optional source checkout importable with an actionable error."""
     if repo_path is None:

@@ -17,12 +17,16 @@ controlled presets.
 | Config | Extracted representation | Matched control | Patch / channels |
 |---|---|---|---|
 | `dinov2_vitb.yaml` | DINOv2 ViT-B/14 | standalone 2D baseline | 14 / 768 |
+| `depth_anything_v2_vitb14.yaml` | Depth Anything V2-B final ViT block | DINOv2-B/14 | 14 / 768 |
+| `moge2_vitb14.yaml` | MoGe-2-B-normal final ViT block | DINOv2-B/14 | 14 / 768 |
 | `dinov3.yaml` | DINOv3 ViT-L/16 | VGGT-Omega | 16 / 1024 |
 | `pi3.yaml` | `Pi3.encoder` | DINOv2-L/14-reg | 14 / 1024 |
 | `vggt.yaml` | `VGGT.aggregator.patch_embed` | DINOv2-L/14 | 14 / 1024 |
 | `vggt_omega.yaml` | `VGGTOmega.aggregator.patch_embed` | DINOv3-L/16 | 16 / 1024 |
 | `da3.yaml` | `DepthAnything3.model.backbone.pretrained` | DINOv2-L/14 | 14 / 2048 |
 | `mast3r.yaml` | MASt3R CroCo ViT encoder | size-matched, not architecture-identical | 16 / 1024 |
+| `mast3r_adapter.yaml` | MASt3R + retrieval-only low-rank residual adapter | MASt3R frozen/last-block tuning | 16 / 1024 |
+| `mast3r_dual_lora.yaml` | MASt3R dual-path attention LoRA | MASt3R last-four-block tuning | 16 / 1024 |
 
 The current DINOv2-B configuration is smaller than the DINOv2-L encoders used
 by Pi3 and VGGT, so it is a cross-architecture baseline rather than their
@@ -33,6 +37,14 @@ and an optional `[B,C]` global token. Inputs are raw RGB tensors in `[0,1]`;
 each adapter applies its native normalization. The benchmark uses a mean-pooled
 global token for SALAD because DA3 and MASt3R do not expose a directly
 comparable CLS token.
+
+Depth Anything V2-B represents monocular relative-depth supervision. MoGe-2-B
+represents monocular point-map, metric-depth, and surface-normal supervision.
+Both wrappers expose only normalized final-block ViT tokens: no intermediate
+fusion, DPT layer, geometry neck, or depth/point/normal decoder remains in the
+benchmark model. CLS is optional and register tokens are never spatial tokens.
+At the canonical wrapper-test resolution, `280 x 280` produces `[B,768,20,20]`; rectangular
+`280 x 392` produces `[B,768,20,28]`.
 
 ## Installation
 
@@ -55,6 +67,29 @@ python scripts/setup_external_repos.py
 Existing Git checkouts are preserved. Use `--dry-run` to preview the clone and
 configuration actions, or `--external-dir /path/to/checkouts` to choose another
 location.
+
+For the two Base depth models, clone the official repositories and download the
+official general Depth Anything V2 checkpoint:
+
+```bash
+git clone https://github.com/DepthAnything/Depth-Anything-V2.git external/Depth-Anything-V2
+git clone https://github.com/microsoft/MoGe.git external/MoGe
+# Place depth_anything_v2_vitb.pth (relative depth, not NYUv2/KITTI metric)
+# in external/Depth-Anything-V2/checkpoints/.
+```
+
+MoGe defaults to `Ruicheng/moge-2-vitb-normal`. It also accepts a local
+`model.pt` or directory containing `model.pt`; set `local_files_only: true` for
+offline/cache-only use. Depth Anything V2 requires an explicit local checkpoint
+and records its SHA-256.
+
+Do not broadly install either upstream requirements file into the OpenVPR
+environment or replace PyTorch, Torchvision, CUDA, Lightning, or xFormers. If
+editable source installation is necessary, inspect missing imports first and
+use `pip install -e external/Depth-Anything-V2 --no-deps` and
+`pip install -e external/MoGe --no-deps`, then add only genuinely missing
+lightweight dependencies. Imports are lazy, so these projects are not required
+to import OpenVPRLab.
 
 Install each project’s declared runtime dependencies. `repo_path` makes the
 source importable but does not install compiled dependencies such as xFormers
@@ -88,6 +123,80 @@ Run the same backbone with BoQ or GeM:
 python run.py --config config/benchmark/pi3.yaml --probe boq --devices 0,1
 python run.py --config config/benchmark/pi3.yaml --probe gem --devices 0,1
 ```
+
+Frozen and FT4 examples (SALAD can be replaced by `gem` or `boq`):
+
+```bash
+python run.py --config config/benchmark/depth_anything_v2_vitb14.yaml --probe salad --num_unfrozen_blocks 0 --devices 0,1
+python run.py --config config/benchmark/depth_anything_v2_vitb14.yaml --probe salad --num_unfrozen_blocks 4 --devices 0,1
+python run.py --config config/benchmark/moge2_vitb14.yaml --probe salad --num_unfrozen_blocks 0 --devices 0,1
+python run.py --config config/benchmark/moge2_vitb14.yaml --probe salad --num_unfrozen_blocks 4 --devices 0,1
+```
+
+Each retained ViT-B/14 has 86,580,480 encoder parameters. Frozen runs train 0
+encoder parameters; FT4 trains 28,359,168 (last four blocks plus final norm).
+The default 768-channel SALAD has 1,411,009 parameters, so the benchmark total
+is 87,991,489, with 1,411,009 trainable when frozen or 29,770,177 in FT4.
+These encoder-only counts intentionally exclude discarded upstream decoders.
+
+`checkpoint_audit()` records checkpoint identity/path/SHA, incompatible keys,
+encoder type/counts, patch/channels, normalization, final-layer policy, and
+token shapes. `compare_final_block_weights()` optionally compares a separately
+loaded vanilla DINOv2-B final block and reports exact/RMS/maximum differences;
+it never downloads or substitutes vanilla weights.
+
+Train the post-encoder MASt3R adapter at rank 32, or compare it with tuning the
+last four encoder blocks:
+
+```bash
+python run.py --config config/benchmark/mast3r_adapter.yaml --devices 0,1
+python run.py --config config/benchmark/mast3r.yaml --num_unfrozen_blocks 4 --devices 0,1
+```
+
+The adapter accepts ranks 16, 32, and 64 through `--adapter-rank`. It operates
+token-wise on the final MASt3R patch tokens, starts as an exact identity due to
+its zero-initialized up projection, and is the only trainable backbone module.
+The encoder runs once; unmodified tokens are retained by
+`encode_token_branches()` for the geometry decoder while only adapted tokens
+are converted to SALAD's spatial feature map. Adapter checkpoint keys use the
+distinct `backbone.retrieval_adapter.*` namespace.
+
+Run all three adapter ranks in the controlled matrix with:
+
+```bash
+python scripts/run_benchmark_matrix.py \
+  --backbones mast3r_adapter \
+  --adapter-ranks 16 32 64 \
+  --probes salad \
+  --devices 0,1
+```
+
+The separate dual-path LoRA strategy wraps only `attn.qkv` and `attn.proj` in
+the final four MASt3R encoder blocks. It keeps one frozen copy of each base
+projection and runs a shared frozen stem followed by an unmodified geometry
+tail and a LoRA-enabled retrieval tail. Retrieval training automatically sets
+`need_geometry=False`, avoiding the geometry-tail computation; direct backbone
+calls default to both paths for invariance checks and geometry integration.
+
+Train the default rank-8, alpha-16 configuration:
+
+```bash
+python run.py --config config/benchmark/mast3r_dual_lora.yaml --devices 0,1
+```
+
+Run the initial rank sweep (`alpha = 2r`):
+
+```bash
+python scripts/run_benchmark_matrix.py \
+  --backbones mast3r_dual_lora \
+  --lora-ranks 4 8 16 \
+  --probes salad \
+  --devices 0,1
+```
+
+LoRA is never merged into the base weights. Full checkpoints separate its
+parameters under keys containing `attn.qkv.lora_*` and `attn.proj.lora_*`;
+`lora_state_dict()` exports only those adapter tensors.
 
 Run a sequential frozen-versus-fine-tuned matrix (0, 2, 3, and 4 final
 unfrozen blocks by default; use a scheduler around this script for parallel jobs):
@@ -156,6 +265,21 @@ python scripts/smoke_test_backbones.py \
 
 Populate each config's `repo_path`, `weights_path`, or `checkpoint_path` before
 running it. A nonzero script exit status means at least one backbone failed.
+
+Real-weight tests are opt-in via `DEPTH_ANYTHING_V2_REPO`,
+`DEPTH_ANYTHING_V2_CHECKPOINT`, `MOGE_REPO`, and `MOGE_MODEL`:
+
+```bash
+pytest -q tests/test_external_depth_backbones.py
+python scripts/smoke_test_backbones.py --backbones depth_anything_v2_vitb14 --devices 0,1 --fail-fast
+python scripts/smoke_test_backbones.py --backbones moge2_vitb14 --devices 0,1 --fail-fast
+```
+
+The latter commands are the documented two-GPU, one-batch DDP checks. Every
+rank constructs the same CPU-initialized modules; constructors create no CUDA
+tensors. Pre-cache MoGe or use `local_files_only: true` with a shared cache to
+avoid concurrent downloads. Missing imports/checkpoints/cache entries and
+checkpoints without encoder keys fail loudly; no vanilla/random fallback exists.
 
 The hyperparameters for each experiment are saved as `hparams.yaml`, for
 example `logs/dinov2_vitb14/SALAD/20260804_103045/hparams.yaml`. Run directories

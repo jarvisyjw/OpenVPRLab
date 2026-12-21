@@ -4,8 +4,11 @@ from scripts.smoke_test_backbones import available_backbones, build_command, par
 def test_smoke_defaults_cover_current_configs():
     backbones = available_backbones()
     assert "dinov2_vitb" in backbones
+    assert "depth_anything_v2_vitb14" in backbones
+    assert "moge2_vitb14" in backbones
     assert "pi3" in backbones
     assert "vggt_omega" in backbones
+    assert "mast3r_dual_lora" in backbones
 
 
 def test_smoke_command_runs_one_small_dev_batch():

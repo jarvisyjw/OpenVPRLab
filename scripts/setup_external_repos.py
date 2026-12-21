@@ -24,6 +24,18 @@ class ExternalRepository:
 
 REPOSITORIES = (
     ExternalRepository(
+        "Depth Anything V2",
+        "https://github.com/DepthAnything/Depth-Anything-V2.git",
+        "Depth-Anything-V2",
+        (("depth_anything_v2_vitb14.yaml", "repo_path"),),
+    ),
+    ExternalRepository(
+        "MoGe",
+        "https://github.com/microsoft/MoGe.git",
+        "MoGe",
+        (("moge2_vitb14.yaml", "repo_path"),),
+    ),
+    ExternalRepository(
         "Pi3",
         "https://github.com/yyfz/Pi3.git",
         "Pi3",

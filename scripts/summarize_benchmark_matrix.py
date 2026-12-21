@@ -68,6 +68,8 @@ def main() -> None:
                 "backbone": record["backbone"],
                 "probe": record["probe"],
                 "num_unfrozen_blocks": record["num_unfrozen_blocks"],
+                "adapter_rank": record.get("adapter_rank"),
+                "lora_rank": record.get("lora_rank"),
                 "seed": record["seed"],
                 **metrics,
             }
@@ -78,6 +80,8 @@ def main() -> None:
         "backbone",
         "probe",
         "num_unfrozen_blocks",
+        "adapter_rank",
+        "lora_rank",
         "seed",
         *sorted(metric_names),
     ]

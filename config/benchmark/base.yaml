@@ -6,7 +6,7 @@ compile: false
 silent: false
 
 datamodule:
-  train_set_name: gsv-cities-light
+  train_set_name: gsv-cities
   cities: all
   val_set_names:
     - msls-val

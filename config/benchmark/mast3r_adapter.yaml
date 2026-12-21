@@ -1,0 +1,15 @@
+inherits: mast3r.yaml
+
+datamodule:
+  train_image_size: [224, 224]
+  val_image_size: [224, 224]
+
+# Retrieval-only post-encoder adapter. The MASt3R encoder stays frozen and its
+# unmodified final tokens remain available to the original geometry decoder.
+backbone:
+  params:
+    num_unfrozen_blocks: 0
+    adapter_rank: 32
+    adapter_dropout: 0.05
+    adapter_learnable_scale: true
+    detach_adapter_input: true

@@ -15,12 +15,16 @@ configs freeze every encoder and train only SALAD by default. `--probe boq` and
 | Config | Extracted representation | Matched control | Patch / channels |
 |---|---|---|---|
 | `dinov2.yaml` | DINOv2 ViT-L/14-reg | Pi3, VGGT | 14 / 1024 |
+| `depth_anything_v2_vitb14.yaml` | Depth Anything V2-B, relative-depth supervision, final block only | DINOv2-B/14 | 14 / 768 |
+| `moge2_vitb14.yaml` | MoGe-2-B-normal, point/depth/normal supervision, final block only | DINOv2-B/14 | 14 / 768 |
 | `dinov3.yaml` | DINOv3 ViT-L/16 | VGGT-Omega | 16 / 1024 |
 | `pi3.yaml` | `Pi3.encoder` | DINOv2-L/14-reg | 14 / 1024 |
 | `vggt.yaml` | `VGGT.aggregator.patch_embed` | DINOv2-L/14 | 14 / 1024 |
 | `vggt_omega.yaml` | `VGGTOmega.aggregator.patch_embed` | DINOv3-L/16 | 16 / 1024 |
 | `da3.yaml` | `DepthAnything3.model.backbone.pretrained` | DINOv2-L/14 | 14 / 2048 |
 | `mast3r.yaml` | MASt3R CroCo ViT encoder | size-matched, not architecture-identical | 16 / 1024 |
+| `mast3r_adapter.yaml` | MASt3R + retrieval-only low-rank residual adapter | MASt3R frozen/last-block tuning | 16 / 1024 |
+| `mast3r_dual_lora.yaml` | MASt3R dual-path attention LoRA | MASt3R last-four-block tuning | 16 / 1024 |
 
 Every adapter returns a `BackboneOutput` containing `[B,C,H,W]` local features
 and an optional `[B,C]` global token. Inputs are raw RGB tensors in `[0,1]`;

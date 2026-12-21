@@ -1,0 +1,15 @@
+inherits: mast3r.yaml
+
+# Match the post-encoder adapter resolution for a controlled comparison.
+datamodule:
+  train_image_size: [224, 224]
+  val_image_size: [224, 224]
+
+backbone:
+  module: src.models.backbones
+  class: DualPathLoRAMASt3REncoder
+  params:
+    lora_rank: 8
+    lora_alpha: 16
+    lora_dropout: 0.05
+    lora_tail_blocks: 4

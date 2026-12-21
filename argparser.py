@@ -197,6 +197,43 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="Number of final backbone transformer blocks to fine-tune",
     )
+    parser.add_argument(
+        "--adapter_rank",
+        "--adapter-rank",
+        dest="adapter_rank",
+        type=int,
+        choices=(16, 32, 64),
+        help="Enable the MASt3R post-encoder retrieval adapter at this rank",
+    )
+    parser.add_argument(
+        "--adapter_dropout",
+        "--adapter-dropout",
+        dest="adapter_dropout",
+        type=float,
+        help="Dropout probability in the MASt3R post-encoder adapter",
+    )
+    parser.add_argument(
+        "--lora_rank",
+        "--lora-rank",
+        dest="lora_rank",
+        type=int,
+        choices=(4, 8, 16),
+        help="Dual-path MASt3R LoRA rank",
+    )
+    parser.add_argument(
+        "--lora_alpha",
+        "--lora-alpha",
+        dest="lora_alpha",
+        type=float,
+        help="Dual-path MASt3R LoRA alpha (default: twice the rank)",
+    )
+    parser.add_argument(
+        "--lora_dropout",
+        "--lora-dropout",
+        dest="lora_dropout",
+        type=float,
+        help="Dropout probability in each dual-path LoRA branch",
+    )
     parser.add_argument("--aggregator", type=str)
     parser.add_argument(
         "--probe",
@@ -292,6 +329,24 @@ def parse_args(argv: list[str] | None = None) -> dict[str, Any]:
         if args.num_unfrozen_blocks < 0:
             raise ValueError("--num_unfrozen_blocks must be non-negative")
         config["backbone"]["params"]["num_unfrozen_blocks"] = args.num_unfrozen_blocks
+    if args.adapter_rank is not None:
+        config["backbone"]["params"]["adapter_rank"] = args.adapter_rank
+    if args.adapter_dropout is not None:
+        if not 0.0 <= args.adapter_dropout < 1.0:
+            raise ValueError("--adapter_dropout must be in [0, 1)")
+        config["backbone"]["params"]["adapter_dropout"] = args.adapter_dropout
+    if args.lora_rank is not None:
+        config["backbone"]["params"]["lora_rank"] = args.lora_rank
+        if args.lora_alpha is None:
+            config["backbone"]["params"]["lora_alpha"] = 2 * args.lora_rank
+    if args.lora_alpha is not None:
+        if args.lora_alpha <= 0:
+            raise ValueError("--lora_alpha must be positive")
+        config["backbone"]["params"]["lora_alpha"] = args.lora_alpha
+    if args.lora_dropout is not None:
+        if not 0.0 <= args.lora_dropout < 1.0:
+            raise ValueError("--lora_dropout must be in [0, 1)")
+        config["backbone"]["params"]["lora_dropout"] = args.lora_dropout
     if args.probe is not None:
         config["aggregator"] = deepcopy(PROBE_PRESETS[args.probe])
 

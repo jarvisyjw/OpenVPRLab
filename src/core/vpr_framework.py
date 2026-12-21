@@ -10,7 +10,7 @@ import torch.distributed as dist
 from torch.distributed.nn.functional import all_gather as differentiable_all_gather
 
 import src.utils as utils
-from src.models.backbones import BackboneOutput
+from src.models.backbones import BackboneOutput, DualPathEncoderOutput
 from src.utils.descriptor_io import save_descriptor_archive
 from src.utils.distributed import (
     broadcast_metrics,
@@ -83,7 +83,14 @@ class VPRFramework(L.LightningModule):
         )
 
     def forward(self, images):
-        features = self.backbone(images)
+        if getattr(self.backbone, "supports_dual_path", False):
+            features = self.backbone(images, need_geometry=False, need_retrieval=True)
+        else:
+            features = self.backbone(images)
+        if isinstance(features, DualPathEncoderOutput):
+            if features.retrieval is None:
+                raise RuntimeError("The dual-path backbone did not return retrieval features")
+            features = features.retrieval
         if isinstance(features, BackboneOutput):
             if getattr(self.aggregator, "requires_global_token", False):
                 global_token = (

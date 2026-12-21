@@ -4,7 +4,7 @@ backbone:
   module: src.models.backbones
   class: Pi3Encoder
   params:
-    repo_path: external/Pi3
+    repo_path: "/data_fast/jwyu/workspace/OpenVPRLab/external/Pi3"
     model_id: yyfz233/Pi3
-    checkpoint_path: /data/jwyu/public_weights/Pi3/model.safetensors
+    checkpoint_path: /data1/jwyu/public_weights/Pi3/model.safetensors
     num_unfrozen_blocks: 0

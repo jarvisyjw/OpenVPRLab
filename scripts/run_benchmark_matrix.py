@@ -11,6 +11,8 @@ import shlex
 import subprocess
 import sys
 from typing import Any
+import os
+os.environ.setdefault("NCCL_P2P_DISABLE", "1")
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +27,15 @@ BACKBONES = (
     "vggt_omega",
     "da3",
     "mast3r",
+    "mast3r_adapter",
+    "mast3r_dual_lora",
 )
 PROBES = ("salad", "boq", "gem")
 FINE_TUNING_BLOCKS = (0, 2, 3, 4)
+ADAPTER_RANKS = (16, 32, 64)
+LORA_RANKS = (4, 8, 16)
+POST_ENCODER_ADAPTER_BACKBONES = {"mast3r_adapter"}
+DUAL_LORA_BACKBONES = {"mast3r_dual_lora"}
 
 
 def parse_args() -> argparse.Namespace:
@@ -43,6 +51,22 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=FINE_TUNING_BLOCKS,
         help="Final transformer blocks to fine-tune; 0 means frozen (default: 0 2 3 4)",
+    )
+    parser.add_argument(
+        "--adapter-ranks",
+        nargs="+",
+        type=int,
+        choices=ADAPTER_RANKS,
+        default=ADAPTER_RANKS,
+        help="Post-encoder adapter ranks for adapter backbones (default: 16 32 64)",
+    )
+    parser.add_argument(
+        "--lora-ranks",
+        nargs="+",
+        type=int,
+        choices=LORA_RANKS,
+        default=LORA_RANKS,
+        help="Dual-path LoRA ranks for LoRA backbones (default: 4 8 16)",
     )
     parser.add_argument(
         "--devices",
@@ -75,8 +99,22 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def experiment_id(backbone: str, probe: str, blocks: int, seed: int) -> str:
-    tuning = "frozen" if blocks == 0 else f"last_{blocks}_blocks"
+def experiment_id(
+    backbone: str,
+    probe: str,
+    blocks: int,
+    seed: int,
+    adapter_rank: int | None = None,
+    lora_rank: int | None = None,
+) -> str:
+    if adapter_rank is not None and lora_rank is not None:
+        raise ValueError("An experiment cannot use both adapter and LoRA ranks")
+    if lora_rank is not None:
+        tuning = f"dual_lora_r{lora_rank}"
+    elif adapter_rank is not None:
+        tuning = f"adapter_r{adapter_rank}"
+    else:
+        tuning = "frozen" if blocks == 0 else f"last_{blocks}_blocks"
     return f"{backbone}__{probe}__{tuning}__seed_{seed}"
 
 
@@ -118,9 +156,24 @@ def main() -> None:
 
     for backbone in args.backbones:
         for probe in args.probes:
-            for blocks in args.unfrozen_blocks:
+            if backbone in POST_ENCODER_ADAPTER_BACKBONES:
+                tuning_options = [(0, rank, None) for rank in args.adapter_ranks]
+            elif backbone in DUAL_LORA_BACKBONES:
+                tuning_options = [(0, None, rank) for rank in args.lora_ranks]
+            else:
+                tuning_options = [
+                    (blocks, None, None) for blocks in args.unfrozen_blocks
+                ]
+            for blocks, adapter_rank, lora_rank in tuning_options:
                 for seed in args.seeds:
-                    name = experiment_id(backbone, probe, blocks, seed)
+                    name = experiment_id(
+                        backbone,
+                        probe,
+                        blocks,
+                        seed,
+                        adapter_rank,
+                        lora_rank,
+                    )
                     run_log_dir = matrix_dir / name
                     if name in completed:
                         print(f"Skipping completed experiment: {name}", flush=True)
@@ -140,8 +193,19 @@ def main() -> None:
                         args.devices,
                         "--log_dir",
                         str(run_log_dir),
-                        *args.extra,
                     ]
+                    if adapter_rank is not None:
+                        command.extend(["--adapter_rank", str(adapter_rank)])
+                    if lora_rank is not None:
+                        command.extend(
+                            [
+                                "--lora_rank",
+                                str(lora_rank),
+                                "--lora_alpha",
+                                str(2 * lora_rank),
+                            ]
+                        )
+                    command.extend(args.extra)
                     print(shlex.join(command), flush=True)
                     if args.dry_run:
                         continue
@@ -151,6 +215,8 @@ def main() -> None:
                         "backbone": backbone,
                         "probe": probe,
                         "num_unfrozen_blocks": blocks,
+                        "adapter_rank": adapter_rank,
+                        "lora_rank": lora_rank,
                         "seed": seed,
                         "command": command,
                         "status": "running",
