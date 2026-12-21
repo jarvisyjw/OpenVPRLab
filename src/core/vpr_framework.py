@@ -150,9 +150,16 @@ class VPRFramework(L.LightningModule):
             scheduler_args = {
                 "start_factor": 1.0,
                 "end_factor": 0.2,
-                "total_iters": 4000,
+                "total_iters": "auto",
             }
             scheduler_args.update(self.lr_sched_args)
+            if scheduler_args.get("total_iters") in (None, "auto"):
+                # Decay over exactly the optimizer steps this run will take, so
+                # every run ends at end_factor whatever the device count,
+                # dataset size or gradient accumulation.
+                scheduler_args["total_iters"] = int(self.trainer.estimated_stepping_batches)
+            if self.verbose and self.global_rank == 0:
+                print(f"LinearLR schedule: {scheduler_args}")
             scheduler = torch.optim.lr_scheduler.LinearLR(
                 optimizer,
                 **scheduler_args,

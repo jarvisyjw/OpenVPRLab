@@ -5,9 +5,11 @@ backbone:
   class: DA3Encoder
   params:
     repo_path: "/data_fast/jwyu/workspace/OpenVPRLab/external/da3"
-    # ViT-L/14 keeps this comparison architecture-matched to DINOv2-L.
+    # ViT-L/14. DA3 returns [local_x, x] (2048-d); norm_both applies the final
+    # LayerNorm to both halves. Other modes: concat (raw), final_only (1024-d).
     model_id: depth-anything/DA3-LARGE-1.1
     checkpoint_path: /data1/jwyu/public_weights/DA3/DA3-LARGE-1.1/model.safetensors
     # DA3 1.1 omits auxiliary prediction-head tensors that are unused by this encoder.
     strict: false
     num_unfrozen_blocks: 0
+    feature_mode: concat  # raw [local_x, x], 2048-d (original wrapper)

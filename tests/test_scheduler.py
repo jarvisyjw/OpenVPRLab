@@ -66,3 +66,23 @@ def test_multistep_scheduler_remains_available():
 def test_linear_scheduler_rejects_independent_warmup():
     with pytest.raises(ValueError, match="warmup_steps must be 0"):
         build_framework(lr_sched="linear", warmup_steps=10)
+
+
+def test_auto_linear_scheduler_spans_the_actual_run():
+    from types import SimpleNamespace
+
+    model = build_framework(
+        lr=6e-5,
+        warmup_steps=0,
+        lr_sched="linear",
+        lr_sched_args={"start_factor": 1.0, "end_factor": 0.2, "total_iters": "auto"},
+    )
+    object.__setattr__(model, "_trainer", SimpleNamespace(estimated_stepping_batches=5210, global_rank=0))
+    configured = model.configure_optimizers()
+    optimizer = configured["optimizer"]
+    scheduler = configured["lr_scheduler"]["scheduler"]
+    assert scheduler.total_iters == 5210
+    for _ in range(5210):
+        optimizer.step()
+        scheduler.step()
+    assert optimizer.param_groups[0]["lr"] == pytest.approx(1.2e-5)

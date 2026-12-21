@@ -182,6 +182,7 @@ class DA3Encoder(ImageNetNormalizedBackbone):
         strict: bool = True,
         num_unfrozen_blocks: int = 0,
         model_kwargs: dict[str, Any] | None = None,
+        feature_mode: str = "norm_both",
     ) -> None:
         super().__init__()
         add_external_repo_to_path(repo_path, "Depth-Anything-3")
@@ -207,8 +208,22 @@ class DA3Encoder(ImageNetNormalizedBackbone):
 
         self.encoder = api_model.model.backbone.pretrained
         self.patch_size = _module_patch_size(self.encoder, 14)
-        base_dim = _module_dim(self.encoder)
-        self.out_channels = base_dim * (2 if getattr(self.encoder, "cat_token", False) else 1)
+        self.base_dim = _module_dim(self.encoder)
+        # With cat_token=True (DA3 any-view models) the encoder returns
+        # [local_x, x]: the first half is the residual stream of the last local
+        # block WITHOUT the final LayerNorm (channel RMS up to ~400), the second
+        # half is the LayerNorm-ed final-block output. Feature modes:
+        #   norm_both  - apply the final LayerNorm to the local half too (2048-d)
+        #   concat     - DA3's raw output, as its own heads consume it (2048-d)
+        #   final_only - only the normalized final-block half (1024-d)
+        #   last_local - only the last local (single-view) block, normalized (1024-d)
+        modes = ("norm_both", "concat", "final_only", "last_local")
+        if feature_mode not in modes:
+            raise ValueError(f"feature_mode must be one of {modes}, got {feature_mode!r}")
+        if not getattr(self.encoder, "cat_token", False):
+            feature_mode = "final_only"
+        self.feature_mode = feature_mode
+        self.out_channels = self.base_dim * (1 if feature_mode in ("final_only", "last_local") else 2)
         self.backbone_name = f"da3_encoder_{Path(model_id).name.lower()}"
         self.num_unfrozen_blocks = num_unfrozen_blocks
         blocks = flatten_blocks(getattr(self.encoder, "blocks", None))
@@ -232,6 +247,19 @@ class DA3Encoder(ImageNetNormalizedBackbone):
         outputs, _ = self.encoder.get_intermediate_layers(normalized, n=1)
         patch_tokens, _camera_token = outputs[-1]
         patch_tokens = patch_tokens[:, 0]
+        if patch_tokens.shape[-1] == 2 * self.base_dim:
+            if self.feature_mode == "final_only":
+                patch_tokens = patch_tokens[..., self.base_dim :]
+            elif self.feature_mode == "last_local":
+                patch_tokens = self.encoder.norm(patch_tokens[..., : self.base_dim])
+            elif self.feature_mode == "norm_both":
+                patch_tokens = torch.cat(
+                    [
+                        self.encoder.norm(patch_tokens[..., : self.base_dim]),
+                        patch_tokens[..., self.base_dim :],
+                    ],
+                    dim=-1,
+                )
         global_token = patch_tokens.mean(dim=1)
         local_features = tokens_to_feature_map(
             patch_tokens,

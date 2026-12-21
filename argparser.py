@@ -52,7 +52,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "lr_sched_args": {
             "start_factor": 1.0,
             "end_factor": 0.2,
-            "total_iters": 4000,
+            "total_iters": "auto",
         },
         "milestones": [10, 20, 30],
         "lr_mult": 0.1,

@@ -49,7 +49,7 @@ trainer:
   lr_sched_args:
     start_factor: 1.0
     end_factor: 0.2
-    total_iters: 5590
+    total_iters: auto  # = trainer.estimated_stepping_batches
   max_epochs: 10
   # Used only when lr_sched is changed to multistep.
   milestones: [4, 6, 8]
@@ -72,8 +72,8 @@ checkpoint:
   weights: null
   strict: true
   monitor: val/msls-val/R1
-  save_top_k: 3
-  save_last: true
+  save_top_k: 1  # best val/msls-val/R1 only (~1.3 GB for ViT-L)
+  save_last: false
 
 evaluation:
   k_values: [1, 5, 10, 15]
