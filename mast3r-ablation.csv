@@ -1,0 +1,7 @@
+method,rank,alpha,adapter_params,best_epoch,msls_r1,msls_r5,msls_r10,pitts_r1,pitts_r5,pitts_r10
+post_encoder_adapter,16,,34817,9,78.24,86.49,88.78,90.85,97.37,98.59
+post_encoder_adapter,32,,67585,9,77.70,84.73,87.57,90.39,97.21,98.40
+post_encoder_adapter,64,,133121,8,76.76,85.41,87.43,90.42,97.40,98.36
+dual_path_lora,4,8,98304,7,77.97,85.81,88.65,90.64,97.49,98.41
+dual_path_lora,8,16,196608,9,79.19,86.49,88.65,91.02,97.31,98.44
+dual_path_lora,16,32,393216,9,79.19,86.76,87.84,91.29,97.50,98.42
