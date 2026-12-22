@@ -183,16 +183,23 @@ class VPRDataModule(L.LightningDataModule):
     
     def _get_val_dataset(self, ds_name):  
         if ds_name not in self.val_set_paths:
-            self.val_set_paths[ds_name] = config_manager.get_dataset_path(
-                dataset_name=ds_name,
-                dataset_type="val",
-            )
+            # Test sets may be listed under either `val` or `test` in config/data/config.yaml.
+            try:
+                self.val_set_paths[ds_name] = config_manager.get_dataset_path(
+                    dataset_name=ds_name,
+                    dataset_type="val",
+                )
+            except ValueError:
+                self.val_set_paths[ds_name] = config_manager.get_dataset_path(
+                    dataset_name=ds_name,
+                    dataset_type="test",
+                )
         if "msls" in ds_name.lower():
             return MapillarySLSDataset(
                     dataset_path=self.val_set_paths[ds_name],
                     input_transform=self.val_transform
             )
-        elif "pitts30k" in ds_name.lower():
+        elif "pitts" in ds_name.lower():
             return PittsburghDataset(
                     dataset_path=self.val_set_paths[ds_name],
                     input_transform=self.val_transform

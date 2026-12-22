@@ -8,6 +8,10 @@ normal, DPT, neck, and other decoder modules are deliberately discarded.
 
 from __future__ import annotations
 
+import importlib.util
+import sys
+import types
+
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
@@ -230,13 +234,21 @@ class _FinalBlockViTBackbone(ImageNetNormalizedBackbone):
 
 
 class DepthAnythingV2Backbone(_FinalBlockViTBackbone):
-    """Official relative-depth Depth Anything V2-B checkpoint's ViT-B/14."""
+    """Official relative-depth Depth Anything V2 checkpoint's ViT-B/14 or ViT-L/14."""
 
-    MODEL_CONFIG = {
-        "encoder": "vitb",
-        "features": 128,
-        "out_channels": [96, 192, 384, 768],
+    MODEL_CONFIGS = {
+        "vitb": {
+            "encoder": "vitb",
+            "features": 128,
+            "out_channels": [96, 192, 384, 768],
+        },
+        "vitl": {
+            "encoder": "vitl",
+            "features": 256,
+            "out_channels": [256, 512, 1024, 1024],
+        },
     }
+    MODEL_CONFIG = MODEL_CONFIGS["vitb"]
 
     def __init__(
         self,
@@ -245,8 +257,13 @@ class DepthAnythingV2Backbone(_FinalBlockViTBackbone):
         num_unfrozen_blocks: int = 0,
         return_cls_token: bool = True,
         strict: bool = True,
+        encoder_size: str = "vitb",
     ) -> None:
-        path = _checkpoint_file(checkpoint_path, label="Depth Anything V2-Base")
+        if encoder_size not in self.MODEL_CONFIGS:
+            raise ValueError(
+                f"encoder_size must be one of {tuple(self.MODEL_CONFIGS)}, got {encoder_size!r}"
+            )
+        path = _checkpoint_file(checkpoint_path, label=f"Depth Anything V2 {encoder_size}")
         lowered_name = path.name.lower()
         if any(
             marker in lowered_name
@@ -254,7 +271,7 @@ class DepthAnythingV2Backbone(_FinalBlockViTBackbone):
         ):
             raise ValueError(
                 "DepthAnythingV2Backbone requires the general relative-depth "
-                "depth_anything_v2_vitb.pth checkpoint, not a metric-depth checkpoint"
+                f"depth_anything_v2_{encoder_size}.pth checkpoint, not a metric-depth checkpoint"
             )
         add_external_repo_to_path(repo_path, "Depth Anything V2")
         try:
@@ -267,7 +284,7 @@ class DepthAnythingV2Backbone(_FinalBlockViTBackbone):
                 "external/Depth-Anything-V2 (or set repo_path to its checkout)."
             ) from exc
 
-        full_model = DepthAnythingV2(**self.MODEL_CONFIG)
+        full_model = DepthAnythingV2(**self.MODEL_CONFIGS[encoder_size])
         payload = torch.load(path, map_location="cpu", weights_only=True)
         state_dict = unwrap_state_dict(payload)
         encoder_keys = [key for key in state_dict if key.startswith("pretrained.")]
@@ -290,11 +307,11 @@ class DepthAnythingV2Backbone(_FinalBlockViTBackbone):
 
         super().__init__(
             encoder,
-            backbone_name="depth_anything_v2_vitb14",
+            backbone_name=f"depth_anything_v2_{encoder_size}14",
             num_unfrozen_blocks=num_unfrozen_blocks,
             return_cls_token=return_cls_token,
             audit={
-                "official_identifier": "depth_anything_v2_vitb.pth",
+                "official_identifier": f"depth_anything_v2_{encoder_size}.pth",
                 "local_checkpoint_path": str(path),
                 "checkpoint_sha256": _file_sha256(path),
                 "missing_checkpoint_keys": missing,
@@ -335,7 +352,7 @@ def _resolve_moge_checkpoint(
         offline_hint = " in the local Hugging Face cache" if local_files_only else ""
         raise RuntimeError(
             f"Could not resolve MoGe-2 checkpoint {identifier!r}{offline_hint}. "
-            "Set pretrained_model_name_or_path to Ruicheng/moge-2-vitb-normal, "
+            "Set pretrained_model_name_or_path to microsoft/moge-2-vitb-normal, "
             "a local model.pt, or a directory containing model.pt."
         ) from exc
     # Cached HF files are local files too, but record the public identifier rather
@@ -343,19 +360,44 @@ def _resolve_moge_checkpoint(
     return Path(downloaded).resolve(), None
 
 
+def _allow_missing_utils3d() -> None:
+    """Let MoGe import without utils3d, which only its geometry outputs use.
+
+    The encoder features never touch utils3d. Any attempt to use the placeholder
+    raises, so a point-map or intrinsics call cannot silently misbehave.
+    """
+    if "utils3d" in sys.modules or importlib.util.find_spec("utils3d") is not None:
+        return
+    placeholder = types.ModuleType("utils3d")
+
+    def _missing(name: str) -> Any:
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise ImportError(
+            f"utils3d.{name} was requested, but utils3d is not installed. "
+            "Only MoGe encoder features are available without it."
+        )
+
+    placeholder.__getattr__ = _missing
+    sys.modules["utils3d"] = placeholder
+
+
 class MoGe2Backbone(_FinalBlockViTBackbone):
-    """Official MoGe-2-Base normal model's final ViT-B/14 encoder features."""
+    """Official MoGe-2 model's final ViT/14 encoder features (size from checkpoint)."""
 
     def __init__(
         self,
-        pretrained_model_name_or_path: str = "Ruicheng/moge-2-vitb-normal",
+        pretrained_model_name_or_path: str = "microsoft/moge-2-vitb-normal",
         repo_path: str | None = None,
         local_files_only: bool = False,
         num_unfrozen_blocks: int = 0,
         return_cls_token: bool = True,
         model_kwargs: dict[str, Any] | None = None,
+        backbone_name: str = "moge2_vitb14_normal",
+        official_identifier: str = "microsoft/moge-2-vitb-normal",
     ) -> None:
         add_external_repo_to_path(repo_path, "MoGe")
+        _allow_missing_utils3d()
         try:
             from moge.model.v2 import MoGeModel
         except ImportError as exc:
@@ -410,11 +452,11 @@ class MoGe2Backbone(_FinalBlockViTBackbone):
 
         super().__init__(
             encoder,
-            backbone_name="moge2_vitb14_normal",
+            backbone_name=backbone_name,
             num_unfrozen_blocks=num_unfrozen_blocks,
             return_cls_token=return_cls_token,
             audit={
-                "official_identifier": "Ruicheng/moge-2-vitb-normal",
+                "official_identifier": official_identifier,
                 "requested_model_source": pretrained_model_name_or_path,
                 "local_checkpoint_path": (
                     str(checkpoint_path)

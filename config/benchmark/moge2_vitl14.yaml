@@ -1,0 +1,14 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones.external_depth
+  class: MoGe2Backbone
+  params:
+    # Single-view metric geometry, model without the extra normal head.
+    repo_path: external/MoGe
+    pretrained_model_name_or_path: /data1/jwyu/public_weights/MoGe2/moge-2-vitl.pt
+    backbone_name: moge2_vitl14
+    official_identifier: microsoft/moge-2-vitl
+    local_files_only: true
+    num_unfrozen_blocks: 0
+    return_cls_token: true

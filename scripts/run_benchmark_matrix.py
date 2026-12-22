@@ -20,6 +20,7 @@ CONFIG_ROOT = PROJECT_ROOT / "config" / "benchmark"
 # Only leaf configs describe runnable backbones; base.yaml files are parents.
 BACKBONES = (
     "dinov2_vitb",
+    "dinov2_vitl",
     "dinov3_vitb",
     "dinov3",
     "pi3",
@@ -27,6 +28,10 @@ BACKBONES = (
     "vggt_omega",
     "da3",
     "mast3r",
+    "depth_anything_v2_vitb14",
+    "moge2_vitb14",
+    "depth_anything_v2_vitl14",
+    "moge2_vitl14",
     "mast3r_adapter",
     "mast3r_dual_lora",
 )

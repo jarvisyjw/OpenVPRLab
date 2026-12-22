@@ -1,0 +1,13 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones
+  class: DinoV2
+  params:
+    # Size- and initialization-matched control for VGGT, Pi3 and DA3.
+    backbone_name: dinov2_vitl14
+    num_unfrozen_blocks: 0
+    repository: "/data_fast/jwyu/workspace/OpenVPRLab/external/dinov2"
+    source: local
+    pretrained: false
+    weights_path: /data1/jwyu/public_weights/DINOv2/dinov2_vitl14_pretrain.pth

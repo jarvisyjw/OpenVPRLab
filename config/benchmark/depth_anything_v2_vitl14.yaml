@@ -1,0 +1,13 @@
+inherits: base.yaml
+
+backbone:
+  module: src.models.backbones.external_depth
+  class: DepthAnythingV2Backbone
+  params:
+    # Single-view relative depth; same ViT-L/14 size as DINOv2-L, VGGT, Pi3 and DA3.
+    repo_path: external/Depth-Anything-V2
+    encoder_size: vitl
+    checkpoint_path: /data1/jwyu/public_weights/DepthAnythingV2/depth_anything_v2_vitl.pth
+    num_unfrozen_blocks: 0
+    return_cls_token: true
+    strict: true
