@@ -15,8 +15,14 @@ from src.dataloaders.train.gsv_cities import GSVCitiesDataset
 # from src.utils import config_manager
 from src.utils import config_manager
 from src.dataloaders.valid.mapillary_sls import MapillarySLSDataset
+from src.dataloaders.valid.msls_challenge import MSLSChallengeDataset
 from src.dataloaders.valid.pittsburgh import PittsburghDataset
+from src.dataloaders.valid.utm_folder import UTMFolderDataset, is_utm_folder
 from src.dataloaders.inference import ImagePathDataset
+
+# Match radius in metres of the UTM-folder test sets; 25 m unless listed here.
+# Baidu Mall is indoors and uses 10 m, as in AnyLoc.
+POSITIVE_DISTANCE = {"baidu": 10.0}
 
 class VPRDataModule(L.LightningDataModule):
     """
@@ -194,7 +200,19 @@ class VPRDataModule(L.LightningDataModule):
                     dataset_name=ds_name,
                     dataset_type="test",
                 )
-        if "msls" in ds_name.lower():
+        if is_utm_folder(self.val_set_paths[ds_name]):
+            return UTMFolderDataset(
+                    dataset_path=self.val_set_paths[ds_name],
+                    dataset_name=ds_name,
+                    input_transform=self.val_transform,
+                    positive_distance=POSITIVE_DISTANCE.get(ds_name, 25.0),
+            )
+        if ds_name == "msls-challenge":
+            return MSLSChallengeDataset(
+                    dataset_path=self.val_set_paths[ds_name],
+                    input_transform=self.val_transform
+            )
+        elif "msls" in ds_name.lower():
             return MapillarySLSDataset(
                     dataset_path=self.val_set_paths[ds_name],
                     input_transform=self.val_transform

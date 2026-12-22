@@ -36,6 +36,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("matrix_dirs", nargs="+", type=Path)
     parser.add_argument("--test_sets", nargs="+", required=True)
+    parser.add_argument(
+        "--experiments",
+        nargs="+",
+        help="Only evaluate these experiment names (default: every completed run)",
+    )
     parser.add_argument("--gpu", default="0", help="CUDA device index used for evaluation")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
@@ -134,6 +139,8 @@ def main() -> None:
             print(f"Skipping {matrix_dir}: no manifest")
             continue
         for name, record in sorted(completed_records(manifest).items()):
+            if args.experiments and name not in args.experiments:
+                continue
             run_dir = Path(option(record["command"], "--log_dir") or matrix_dir / name)
             checkpoint, step, val_r1 = best_checkpoint(run_dir)
             eval_dir = run_dir / EVAL_DIR_NAME
